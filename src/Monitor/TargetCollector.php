@@ -31,7 +31,7 @@ final class TargetCollector
                 if (!$m['enabled']) {
                     continue;
                 }
-                $this->add($targets, new Target($slug, $m['id'], $m['name'] ?: $m['id'], $m['url'], $m['source'], $m['method'], $m['timeout'], $m['expected_status'], $m['min_interval'], $m['contract']));
+                $this->add($targets, new Target($slug, $m['id'], $m['name'] ?: $m['id'], $m['url'], $m['source'], $m['method'], $m['timeout'], $m['expected_status'], $m['min_interval'], $m['contract'], type: $m['type'] ?? null));
             }
             foreach ($this->registrations->forClient($slug) as $r) {
                 $this->add($targets, new Target($slug, $r['id'], $r['name'], $r['url'], 'sdk', contract: true));

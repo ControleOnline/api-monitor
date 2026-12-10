@@ -95,6 +95,13 @@ class Monitor implements CompanyItem
     public function getExpectedStatus(): array { return $this->expectedStatus; }
     /** @param list<int> $statuses */
     public function setExpectedStatus(array $statuses): static { $this->expectedStatus = array_values(array_unique(array_map('intval', $statuses))); return $this; }
+    /** Kind of service (e.g. api, site, wiki), free text up to 40 chars [a-z0-9_-]; shown in the lists and the MCP. */
+    #[ORM\Column(length: 40, nullable: true)]
+    #[Assert\Regex(pattern: '/^[a-z0-9_-]{1,40}$/', message: 'Tipo: letras minúsculas, números, _ ou - (até 40).')]
+    private ?string $type = null;
+
+    public function getType(): ?string { return $this->type; }
+    public function setType(?string $type): static { $type = strtolower(trim((string) $type)); $this->type = '' === $type ? null : $type; return $this; }
     public function getMinInterval(): int { return $this->minInterval; }
     public function setMinInterval(?int $seconds): static { $this->minInterval = $seconds ?? 60; return $this; }
     public function getSource(): string { return $this->source; }

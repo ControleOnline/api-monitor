@@ -105,6 +105,7 @@ final class ClientCatalog
                     'source' => $m['source'],
                     'contract' => (bool) $m['contract'],
                     'enabled' => (bool) $m['enabled'],
+                    'type' => isset($m['type']) && '' !== $m['type'] ? (string) $m['type'] : null,
                 ];
             }
         }

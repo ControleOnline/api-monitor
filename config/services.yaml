@@ -23,7 +23,7 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: "../src/*"
-        exclude: "../src/{DependencyInjection,Entity,Resource,Migrations,Library,Tests,Kernel.php}"
+        exclude: "../src/{DependencyInjection,Entity,Resource,Migrations,Library,Tests,Kernel.php,Alert,Cache,Client,ClientDatabase,Database,Monitor,Paperclip,Security/Monitor,Security/SecretBox.php,Form}"
 
     # controllers are imported separately to make sure services can be injected
     # as action arguments even if you don't extend any base controller class
@@ -33,7 +33,9 @@ services:
 
 
     # MCP module (controleonline/mcp)
+    # The /mcp server with the C3PO monitor tools (App\Mcp\MonitorMcpServer extends the controleonline/mcp one).
     ControleOnline\Service\McpServerService:
+        class: App\Mcp\MonitorMcpServer
         arguments:
             $readOnly: false
 
@@ -59,6 +61,35 @@ services:
         public: true
 
     # --- C3PO monitor (ControleOnline/monitor-service#40) ---
+    # Monitor classes are private services (value objects and exceptions in these folders are not services).
+    App\Alert\:
+        resource: '../src/Alert/'
+        public: false
+    App\Cache\:
+        resource: '../src/Cache/'
+        public: false
+    App\Client\:
+        resource: '../src/Client/'
+        exclude: '../src/Client/LegacyClientImporter.php'
+        public: false
+    App\ClientDatabase\:
+        resource: '../src/ClientDatabase/'
+        public: false
+    App\Monitor\:
+        resource: '../src/Monitor/'
+        public: false
+    App\Paperclip\:
+        resource: '../src/Paperclip/'
+        public: false
+    App\Security\Monitor\:
+        resource: '../src/Security/Monitor/'
+        public: false
+    App\Security\SecretBox:
+        public: false
+    App\Form\:
+        resource: '../src/Form/'
+        public: false
+
     # Persistent disk cache, outside var/cache so "cache:clear" on deploy does not wipe it.
     monitor.disk_cache:
         class: Symfony\Component\Cache\Adapter\FilesystemAdapter

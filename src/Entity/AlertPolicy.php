@@ -39,6 +39,10 @@ class AlertPolicy
     #[Assert\Range(min: 0, max: 86400)]
     private int $minSecondsBetweenAlerts = self::DEFAULT_MIN_SECONDS_BETWEEN_ALERTS;
 
+    /** Limits of the /health warnings (HealthWarnings), metric => {warning, critical}; null uses the defaults. */
+    #[ORM\Column(type: 'json', nullable: true)]
+    private ?array $healthThresholds = null;
+
     public function __construct(Company $company)
     {
         $this->company = $company;
@@ -52,4 +56,7 @@ class AlertPolicy
     public function setNotifyRecovery(bool $value): static { $this->notifyRecovery = $value; return $this; }
     public function getMinSecondsBetweenAlerts(): int { return $this->minSecondsBetweenAlerts; }
     public function setMinSecondsBetweenAlerts(?int $value): static { $this->minSecondsBetweenAlerts = $value ?? self::DEFAULT_MIN_SECONDS_BETWEEN_ALERTS; return $this; }
+
+    public function getHealthThresholds(): ?array { return $this->healthThresholds; }
+    public function setHealthThresholds(?array $value): static { $this->healthThresholds = $value ?: null; return $this; }
 }
