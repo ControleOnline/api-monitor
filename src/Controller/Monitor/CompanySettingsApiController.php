@@ -93,7 +93,7 @@ final class CompanySettingsApiController
             unset($data['health_thresholds']);
         }
         $form = $this->forms->create(AlertPolicyType::class, $policy, ['csrf_protection' => false]);
-        $form->submit(self::camel($data), false);
+        $form->submit(array_intersect_key(self::camel($data), $form->all()), false);
         if (!$form->isValid()) {
             return $this->invalid($this->formErrors($form));
         }
@@ -152,7 +152,7 @@ final class CompanySettingsApiController
             unset($data['code']);
         }
         $form = $this->forms->create($spec['form'], $item, ['csrf_protection' => false, 'is_new' => $isNew]);
-        $form->submit($data, $isNew);
+        $form->submit(array_intersect_key($data, $form->all()), $isNew);
         if (!$form->isValid() || !$this->applySecrets($form, $item, $spec['secrets'])) {
             if (!$isNew) {
                 $this->em->refresh($item);
@@ -193,7 +193,7 @@ final class CompanySettingsApiController
             unset($data['password']);
         }
         $form = $this->forms->create(ClientDatabaseType::class, $db, ['csrf_protection' => false, 'is_new' => $isNew]);
-        $form->submit($data, $isNew);
+        $form->submit(array_intersect_key($data, $form->all()), $isNew);
         if (!$form->isValid()) {
             if (!$isNew) {
                 $this->em->refresh($db);

@@ -33,9 +33,7 @@ services:
 
 
     # MCP module (controleonline/mcp)
-    # The /mcp server with the C3PO monitor tools (App\Mcp\MonitorMcpServer extends the controleonline/mcp one).
     ControleOnline\Service\McpServerService:
-        class: App\Mcp\MonitorMcpServer
         arguments:
             $readOnly: false
 

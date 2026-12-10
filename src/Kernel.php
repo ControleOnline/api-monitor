@@ -74,6 +74,9 @@ class Kernel extends BaseKernel
         // Entity + API Platform resource paths under vendor/controleonline/*
         $loader->load($confDir . '/packages/zz_vendor_entity_paths.yaml');
         $loader->load($confDir . '/packages/zz_vendor_api_platform_paths.yaml');
+
+        // api-monitor: overrides of package services (loaded after them), e.g. the /mcp server with the C3PO tools.
+        $loader->load($confDir . '/services_monitor.yaml');
     }
 
     protected function configureRoutes(RoutingConfigurator $routes): void

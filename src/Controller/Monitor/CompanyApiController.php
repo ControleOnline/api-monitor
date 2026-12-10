@@ -61,7 +61,7 @@ final class CompanyApiController
         $this->access->requireSuperAdmin();
         $company = new Company();
         $form = $this->forms->create(CompanyType::class, $company, ['csrf_protection' => false]);
-        $form->submit($this->body($request) + ['active' => true]);
+        $form->submit(array_intersect_key($this->body($request) + ['active' => true], $form->all()));
         if (!$form->isValid()) {
             return $this->invalid($this->formErrors($form));
         }
@@ -83,7 +83,7 @@ final class CompanyApiController
         $form = $this->forms->create(CompanyType::class, $company, ['csrf_protection' => false, 'slug_locked' => true]);
         $data = $this->body($request);
         unset($data['slug']);
-        $form->submit($data, false);
+        $form->submit(array_intersect_key($data, $form->all()), false);
         if (!$form->isValid()) {
             $this->em->refresh($company);
 
