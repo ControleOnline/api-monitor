@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "57d7dea5af070a9908acf9fc52bcb166",
+    "content-hash": "af9d749b6c1e6545dca54971dd12b001",
     "packages": [
         {
             "name": "api-platform/core",
@@ -932,16 +932,16 @@
         },
         {
             "name": "controleonline/mcp",
-            "version": "v1.0.67",
+            "version": "v1.0.68",
             "source": {
                 "type": "git",
                 "url": "https://github.com/ControleOnline/api-platform-mcp.git",
-                "reference": "5f9aee2041f5ca62a82b648edbf6932eb1710f10"
+                "reference": "34e7b6eaf1e02eacec516b7c2cd815adcfc31585"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/ControleOnline/api-platform-mcp/zipball/5f9aee2041f5ca62a82b648edbf6932eb1710f10",
-                "reference": "5f9aee2041f5ca62a82b648edbf6932eb1710f10",
+                "url": "https://api.github.com/repos/ControleOnline/api-platform-mcp/zipball/34e7b6eaf1e02eacec516b7c2cd815adcfc31585",
+                "reference": "34e7b6eaf1e02eacec516b7c2cd815adcfc31585",
                 "shasum": ""
             },
             "require": {
@@ -980,9 +980,9 @@
             "description": "Model Context Protocol (MCP) integration for ControleOnline API with scoped query and optional authorized write tools",
             "support": {
                 "issues": "https://github.com/ControleOnline/api-platform-mcp/issues",
-                "source": "https://github.com/ControleOnline/api-platform-mcp/tree/v1.0.67"
+                "source": "https://github.com/ControleOnline/api-platform-mcp/tree/v1.0.68"
             },
-            "time": "2026-12-08T20:52:36+00:00"
+            "time": "2026-12-10T19:27:55+00:00"
         },
         {
             "name": "controleonline/messages-sdk",
