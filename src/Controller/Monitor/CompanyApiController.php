@@ -5,6 +5,7 @@ namespace App\Controller\Monitor;
 use App\Client\ClientCatalog;
 use App\Entity\Company;
 use App\Form\CompanyType;
+use App\Monitor\CompanyPeople;
 use App\Monitor\ReadModel;
 use App\Monitor\StateStore;
 use App\Security\Monitor\MonitorAccess;
@@ -26,6 +27,7 @@ final class CompanyApiController
         private readonly FormFactoryInterface $forms,
         private readonly ClientCatalog $catalog,
         private readonly ReadModel $read,
+        private readonly CompanyPeople $people,
     ) {
     }
 
@@ -67,6 +69,7 @@ final class CompanyApiController
         }
         // Every company gets its registration token on creation; the plain value is returned only now.
         $token = $company->regenerateRegistrationToken();
+        $this->people->attach($company);
         $this->em->persist($company);
         $this->em->flush();
         $this->catalog->invalidate();
@@ -89,6 +92,7 @@ final class CompanyApiController
 
             return $this->invalid($this->formErrors($form));
         }
+        $this->people->rename($company);
         $this->em->flush();
         $this->catalog->invalidate();
 
@@ -98,6 +102,6 @@ final class CompanyApiController
     /** @return array<string, mixed> */
     public static function company(Company $company): array
     {
-        return ['id' => $company->getId(), 'name' => $company->getName(), 'slug' => $company->getSlug(), 'active' => $company->isActive()];
+        return ['id' => $company->getId(), 'name' => $company->getName(), 'slug' => $company->getSlug(), 'active' => $company->isActive(), 'people_id' => $company->getPeople()?->getId()];
     }
 }

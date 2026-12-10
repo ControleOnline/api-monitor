@@ -11,6 +11,12 @@ services:
         autowire: true # Automatically injects dependencies in your services.
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
         public: true
+
+    # Tools added to the /mcp of controleonline/mcp (monitor_*: App\Mcp\MonitorMcpTools).
+    _instanceof:
+        ControleOnline\Service\McpToolProviderInterface:
+            tags: ['controleonline.mcp_tool_provider']
+
     App\Monolog\Handler\ErrorEmailHandler:
         arguments:
             $emailService: '@App\Service\EmailService'

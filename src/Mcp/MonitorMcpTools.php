@@ -10,20 +10,18 @@ use Symfony\Component\HttpFoundation\Request;
 use App\Controller\Monitor\PaperclipApiController;
 use App\Monitor\ReadModel;
 use App\Security\Monitor\MonitorAccess;
-use ControleOnline\Service\McpBusinessTools;
-use ControleOnline\Service\McpCompanyScopeProviderInterface;
-use ControleOnline\Service\McpServerService;
-use Psr\Log\LoggerInterface;
+use ControleOnline\Service\McpToolProviderInterface;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * MCP of the api-monitor: the controleonline/mcp server (same /mcp endpoint, OAuth and discovery) plus the
- * monitor tools. Tools follow the monitor access of the user (MonitorAccess): everybody with access lists
- * companies, services, details and incidents of the companies they see and can check a service now;
- * company-admins and super-admins edit the standalone services of the company (monitor_monitors: URL, type,
- * frequency, monitored); only super-admins see and test the Paperclip settings. Users without monitor access see no monitor tool.
+ * Monitor tools of the /mcp (controleonline/mcp, same endpoint, OAuth and discovery), registered as a tool
+ * provider. Tools follow the monitor access of the person (MonitorAccess, from the people links): everybody
+ * who sees a monitored company lists companies, services, details and incidents and can check a service now;
+ * whoever manages the company (owner/manager, or super) edits its standalone services (monitor_monitors: URL,
+ * type, frequency, monitored); only super-admins see and test the Paperclip settings. Without monitor access
+ * there is no monitor tool.
  */
-class MonitorMcpServer extends McpServerService
+final class MonitorMcpTools implements McpToolProviderInterface
 {
     public function __construct(
         private readonly MonitorAccess $access,
@@ -31,47 +29,25 @@ class MonitorMcpServer extends McpServerService
         private readonly PaperclipApiController $paperclip,
         private readonly CompanySettingsApiController $settings,
         private readonly EntityManagerInterface $em,
-        bool $readOnly = true,
-        ?McpCompanyScopeProviderInterface $companyScopeProvider = null,
-        ?McpBusinessTools $businessTools = null,
-        ?LoggerInterface $logger = null,
     ) {
-        parent::__construct($readOnly, $companyScopeProvider, $businessTools, $logger);
     }
 
-    public function handle(array $payload): array
+    public function call(string $name, array $arguments, bool $writeEnabled): mixed
     {
-        $method = $payload['method'] ?? null;
-        $params = is_array($payload['params'] ?? null) ? $payload['params'] : [];
-        $name = (string) ($params['name'] ?? '');
-
-        if ('tools/call' === $method && str_starts_with($name, 'monitor_')) {
-            $id = $payload['id'] ?? null;
-            try {
-                $content = $this->call($name, is_array($params['arguments'] ?? null) ? $params['arguments'] : []);
-                $result = ['content' => [['type' => 'text', 'text' => json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]], 'isError' => false];
-            } catch (HttpExceptionInterface|\InvalidArgumentException $e) {
-                $result = ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
-            }
-
-            return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
+        try {
+            return $this->run($name, $arguments);
+        } catch (HttpExceptionInterface $e) {
+            throw new \InvalidArgumentException($e->getMessage(), 0, $e);
         }
-
-        $response = parent::handle($payload);
-        if ('tools/list' === $method && isset($response['result']['tools'])) {
-            $response['result']['tools'] = [...$response['result']['tools'], ...$this->definitions()];
-        }
-
-        return $response;
     }
 
     /** @return list<array<string, mixed>> monitor tools the current user may call */
-    public function definitions(): array
+    public function definitions(bool $writeEnabled): array
     {
-        $me = $this->access->current();
-        if (null === $me) {
+        if (!$this->access->hasAccess()) {
             return [];
         }
+        $manager = $writeEnabled && ($this->access->isSuperAdmin() || [] !== array_filter($this->access->companies(), fn ($c) => $this->access->canManage($c)));
         $company = ['company_id' => ['type' => 'integer', 'description' => 'Id da empresa (monitor_list_companies).']];
         $service = $company + ['service_id' => ['type' => 'string', 'description' => 'Id do serviço (monitor_list_services).']];
         $tools = [
@@ -81,7 +57,7 @@ class MonitorMcpServer extends McpServerService
             self::tool('monitor_list_incidents', 'C3PO: incidentes (serviço fora do ar) abertos como issue no Paperclip, abertos primeiro; company_id opcional.', $company),
             self::tool('monitor_check_service', 'C3PO: checa um serviço agora e devolve o resultado (o estado e os alertas seguem no próximo ciclo do monitor).', $service, ['company_id', 'service_id']),
         ];
-        if ($me->isSuperAdmin() || $me->isCompanyAdmin()) {
+        if ($manager) {
             $standalone = $company + [
                 'code' => ['type' => 'string', 'description' => 'Identificador do serviço avulso (a-z, 0-9, -).'],
                 'name' => ['type' => 'string'],
@@ -94,7 +70,7 @@ class MonitorMcpServer extends McpServerService
             $tools[] = self::tool('monitor_save_standalone_service', 'C3PO: cria ou altera um serviço avulso da empresa (só os campos enviados mudam; na criação informe url).', $standalone, ['company_id', 'code']);
             $tools[] = self::tool('monitor_delete_standalone_service', 'C3PO: remove um serviço avulso da empresa.', $company + ['code' => ['type' => 'string']], ['company_id', 'code']);
         }
-        if ($me->isSuperAdmin()) {
+        if ($this->access->isSuperAdmin()) {
             $tools[] = self::tool('monitor_paperclip_settings', 'C3PO: configuração da integração com o Paperclip (sem a credencial), empresas/agentes disponíveis e incidentes.', []);
             $tools[] = self::tool('monitor_paperclip_test', 'C3PO: testa a conexão com o Paperclip usando a configuração salva.', []);
         }
@@ -103,9 +79,9 @@ class MonitorMcpServer extends McpServerService
     }
 
     /** @param array<string, mixed> $args */
-    private function call(string $name, array $args): mixed
+    private function run(string $name, array $args): mixed
     {
-        $me = $this->access->require();
+        $this->access->require();
         $company = fn () => $this->access->company((int) ($args['company_id'] ?? 0));
         $serviceId = static fn () => is_string($args['service_id'] ?? null) && '' !== $args['service_id'] ? $args['service_id'] : throw new \InvalidArgumentException('Informe service_id.');
 
@@ -113,13 +89,13 @@ class MonitorMcpServer extends McpServerService
             'monitor_list_companies' => ['companies' => array_map(static fn ($c) => CompanyApiController::company($c), $this->access->companies())],
             'monitor_list_services' => ['services' => 'unmonitored' === ($args['tab'] ?? null) ? $this->read->unmonitored($company()) : $this->read->services($company())],
             'monitor_get_service' => $this->read->service($company(), $serviceId()) ?? throw new \InvalidArgumentException('Serviço não encontrado.'),
-            'monitor_list_incidents' => ['incidents' => $this->read->incidents(isset($args['company_id']) ? $company() : ($me->isSuperAdmin() || $me->isSystem() ? null : $me->getCompany()))],
+            'monitor_list_incidents' => ['incidents' => isset($args['company_id']) ? $this->read->incidents($company()) : ($this->access->isSuperAdmin() ? $this->read->incidents() : array_merge(...array_map(fn ($c) => $this->read->incidents($c), $this->access->companies())))],
             'monitor_check_service' => $this->read->checkNow($company(), $serviceId()) ?? throw new \InvalidArgumentException('Serviço não monitorado.'),
-            'monitor_list_standalone_services' => json_decode((string) $this->settings->index((int) $company()->getId())->getContent(), true)['monitors'] ?? [],
-            'monitor_save_standalone_service' => $this->saveStandalone($company(), $args),
-            'monitor_delete_standalone_service' => $this->deleteStandalone($company(), $args),
-            'monitor_paperclip_settings' => json_decode((string) $this->paperclip->show()->getContent(), true),
-            'monitor_paperclip_test' => json_decode((string) $this->paperclip->test()->getContent(), true),
+            'monitor_list_standalone_services' => json_decode((string) $this->settings->index((int) $this->access->company((int) ($args['company_id'] ?? 0), true)->getId())->getContent(), true)['monitors'] ?? [],
+            'monitor_save_standalone_service' => $this->saveStandalone($this->access->company((int) ($args['company_id'] ?? 0), true), $args),
+            'monitor_delete_standalone_service' => $this->deleteStandalone($this->access->company((int) ($args['company_id'] ?? 0), true), $args),
+            'monitor_paperclip_settings' => $this->access->requireSuperAdmin() ? json_decode((string) $this->paperclip->show()->getContent(), true) : null,
+            'monitor_paperclip_test' => $this->access->requireSuperAdmin() ? json_decode((string) $this->paperclip->test()->getContent(), true) : null,
             default => throw new \InvalidArgumentException('Ferramenta desconhecida: ' . $name),
         };
     }
