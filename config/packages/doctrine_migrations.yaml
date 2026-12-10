@@ -13,5 +13,6 @@ doctrine_migrations:
         'DoctrineMigrations\Tasks': '%kernel.project_dir%/vendor/controleonline/tasks/migrations'
         'DoctrineMigrations\Ead': '%kernel.project_dir%/vendor/controleonline/ead/migrations'
         'DoctrineMigrations\Users': '%kernel.project_dir%/vendor/controleonline/users/migrations'
+        'App\Migrations': '%kernel.project_dir%/src/Migrations'
         'DoctrineMigrations\ZTenantSeed': '%kernel.project_dir%/vendor/controleonline/common/migrations/tenant_seed'
     enable_profiler: false

@@ -29,7 +29,7 @@ ios/.xcode.env.local
 error_log
 *error_log
 .bowerrc
-composer.lock
+!composer.lock
 symfony.lock
 yarn.lock
 /.key.local

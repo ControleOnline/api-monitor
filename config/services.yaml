@@ -1,6 +1,7 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices/configuration.html#application-related-configuration
 parameters:
+    monitor.default_data_dir: '%kernel.project_dir%/var/monitor'
     timezone: "%env(APP_TIMEZONE)%"
     app_name: "%env(APP_NAME)%"
 
@@ -22,7 +23,7 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: "../src/*"
-        exclude: "../src/{DependencyInjection,Entity,Resource,Migrations,Library,Tests,Kernel.php}"
+        exclude: "../src/{DependencyInjection,Entity,Resource,Migrations,Library,Tests,Kernel.php,Alert,Cache,Client,ClientDatabase,Database,Monitor,Paperclip,Security/Monitor,Security/SecretBox.php,Form}"
 
     # controllers are imported separately to make sure services can be injected
     # as action arguments even if you don't extend any base controller class
@@ -56,3 +57,70 @@ services:
     # Integration queue resolves ControleOnline\Service\{QueueName}Service via container->has(); must be public
     ControleOnline\Service\McpChatService:
         public: true
+
+    # --- C3PO monitor (ControleOnline/monitor-service#40) ---
+    # Monitor classes are private services (value objects and exceptions in these folders are not services).
+    App\Alert\:
+        resource: '../src/Alert/'
+        public: false
+    App\Cache\:
+        resource: '../src/Cache/'
+        public: false
+    App\Client\:
+        resource: '../src/Client/'
+        exclude: '../src/Client/LegacyClientImporter.php'
+        public: false
+    App\ClientDatabase\:
+        resource: '../src/ClientDatabase/'
+        public: false
+    App\Monitor\:
+        resource: '../src/Monitor/'
+        public: false
+    App\Paperclip\:
+        resource: '../src/Paperclip/'
+        public: false
+    App\Security\Monitor\:
+        resource: '../src/Security/Monitor/'
+        public: false
+    App\Security\SecretBox:
+        public: false
+    App\Form\:
+        resource: '../src/Form/'
+        public: false
+
+    # Persistent disk cache, outside var/cache so "cache:clear" on deploy does not wipe it.
+    monitor.disk_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: 'monitor'
+            $defaultLifetime: 0
+            $directory: '%kernel.project_dir%/var/monitor/cache'
+
+    # Lock against simultaneous /monitor/run calls (flock files).
+    monitor.lock_factory:
+        class: Symfony\Component\Lock\LockFactory
+        factory: ['App\Monitor\LockFactoryBuilder', 'create']
+        arguments: ['%kernel.project_dir%/var/monitor/lock']
+
+    # Alert rate limiter state (Symfony RateLimiter), on disk.
+    monitor.ratelimit_cache:
+        class: Symfony\Component\Cache\Adapter\FilesystemAdapter
+        arguments:
+            $namespace: 'ratelimit'
+            $defaultLifetime: 0
+            $directory: '%kernel.project_dir%/var/monitor/ratelimit'
+
+    # Alerts, AI webhooks and Paperclip issues run right after the checks of /monitor/run.
+    App\Monitor\RunCycle:
+        calls:
+            - afterChecks: ['@App\Alert\AlertDispatcher']
+            - afterChecks: ['@App\Paperclip\IncidentReporter']
+
+    # Guzzle handler used by the checker, the alert channels, the AI webhook and Paperclip (fake in tests).
+    monitor.http_handler:
+        class: GuzzleHttp\HandlerStack
+        factory: ['GuzzleHttp\HandlerStack', 'create']
+
+    # The monitor cycle reads through this name; here it is the same connection as the API.
+    doctrine.dbal.readonly_connection:
+        alias: doctrine.dbal.default_connection
