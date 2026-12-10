@@ -3,5 +3,5 @@
 	url = https://github.com/mozilla/pdf.js.git
 [submodule "docs/wiki"]
 	path = docs/wiki
-	url = https://github.com/ControleOnline/api-community.wiki.git
+	url = https://github.com/ControleOnline/api-monitor.wiki.git
 	branch = master
