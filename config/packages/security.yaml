@@ -41,6 +41,9 @@ security:
     access_control:
         - { path: ^/$, roles: PUBLIC_ACCESS }
         - { path: ^/docs$, roles: PUBLIC_ACCESS }
+        # C3PO monitor: healthcheck, cron checker and agent registration (own Bearer token) are public.
+        - { path: ^/health$, roles: PUBLIC_ACCESS }
+        - { path: ^/monitor/(run|register)$, roles: PUBLIC_ACCESS }
         - { path: ^/token$, roles: PUBLIC_ACCESS }
         - { path: ^/public/contacts$, methods: [POST], roles: PUBLIC_ACCESS }
         - { path: ^/users/create-account$, roles: PUBLIC_ACCESS }
