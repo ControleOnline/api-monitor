@@ -1,18 +1,13 @@
 {
-  "version": "1.10.202",
+  "version": "0.1.1",
   "rc": 1,
-  "branch": "rc/1.10.202-rc.1",
-  "baseMaster": "2e28b6424bb3c08cdd8e303f07d785e07e74e108",
-  "baseTag": "v1.10.201",
-  "tasks": [
-    526
-  ],
-  "taskRepository": "ControleOnline/api-community",
+  "branch": "rc/0.1.1-rc.1",
+  "baseMaster": "ea1e7059777a13bf5946b99bdc76aa3075afa70c",
+  "baseTag": "v0.1.0",
+  "tasks": [1],
+  "taskRepository": "ControleOnline/api-monitor",
   "frozen": true,
   "repositories": {
-    "ControleOnline/api-community": "168eb927969629e011d84965e618859c5879d1bc"
-  },
-  "validation": {
-    "rc1": "multi-tenancy 1.0.9. Bump direto na RC; execução por ordem direta do dono."
+    "ControleOnline/api-monitor": "d66a82b203ea314382c2303c22c88630d3bdd169"
   }
 }

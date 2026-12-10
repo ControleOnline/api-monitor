@@ -3,65 +3,83 @@
 namespace App\Security\Monitor;
 
 use App\Entity\Company;
-use App\Entity\MonitorUser;
-use ControleOnline\Entity\User;
+use ControleOnline\Entity\People;
+use ControleOnline\Service\PeopleRoleService;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
- * Who is calling the monitor API: the api-community user of the request (login /token, API-KEY header or MCP
- * OAuth token) and their monitor access (monitor_users). Company isolation: a user only reaches data of their
- * own company; super-admins and system accesses reach every company; only super-admins administer companies.
+ * Who reaches what in the monitor, from the people model of the CO (PeopleRoleService, the same rules as the
+ * company selector of the apps). Each monitored company is a company (people) of the main company's chain:
+ * - any human link to the company (employee, owner, director, manager, ...) sees it; the people linked to the
+ *   main company reach every client company through the commercial chain;
+ * - owner/manager of the company (or super) manage it: standalone services, policy, channels, AIs, database;
+ * - super (owner/manager of the main company) also administers companies and the Paperclip settings.
+ * A user who sees no monitored company has no monitor access (403).
  */
 final class MonitorAccess
 {
-    public function __construct(private readonly Security $security, private readonly EntityManagerInterface $em)
+    public function __construct(private readonly PeopleRoleService $roles, private readonly EntityManagerInterface $em)
     {
     }
 
-    public function current(): ?MonitorUser
+    public function people(): ?People
     {
-        $user = $this->security->getUser();
-        if (!$user instanceof User || null === $user->getId()) {
-            return null;
+        return $this->roles->getCurrentPeople();
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return null !== $this->people() && $this->roles->isSuperAdmin();
+    }
+
+    public function canView(Company $company): bool
+    {
+        if ($this->isSuperAdmin()) {
+            return true;
         }
-        $access = $this->em->getRepository(MonitorUser::class)->findOneBy(['userId' => $user->getId()]);
+        $people = $company->getPeople();
 
-        return $access instanceof MonitorUser && $access->isActive() ? $access : null;
+        return $people instanceof People && $this->roles->canAccessCompany($people);
     }
 
-    /** The caller's access, or 403 when the api-community user has no active monitor access. */
-    public function require(): MonitorUser
+    public function canManage(Company $company): bool
     {
-        return $this->current() ?? throw new AccessDeniedHttpException('Sem acesso ao monitor.');
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+        $people = $company->getPeople();
+
+        return $people instanceof People && $this->canView($company) && $this->roles->canAdministerCompany($people);
     }
 
-    public function canView(MonitorUser $me, Company $company): bool
+    /** True when the caller sees at least one monitored company. */
+    public function hasAccess(): bool
     {
-        return $me->isSuperAdmin() || $me->isSystem() || $me->belongsTo($company);
+        return null !== $this->people() && [] !== $this->companies(false);
     }
 
-    public function canManage(MonitorUser $me, Company $company): bool
+    /** 403 when the logged-in person reaches no monitored company. */
+    public function require(): People
     {
-        return $me->isSuperAdmin() || ($me->isCompanyAdmin() && $me->belongsTo($company));
-    }
+        $people = $this->people();
+        if (null === $people || !$this->hasAccess()) {
+            throw new AccessDeniedHttpException('Sem acesso ao monitor.');
+        }
 
-    public function canEditUser(MonitorUser $me, MonitorUser $other): bool
-    {
-        return $me->isSuperAdmin() || ($me->isCompanyAdmin() && !$other->isSuperAdmin() && !$other->isSystem() && $me->belongsTo($other->getCompany()));
+        return $people;
     }
 
     /** Company the caller may see, or 404 (never reveals companies of others). */
     public function company(int $id, bool $manage = false): Company
     {
-        $me = $this->require();
+        $this->require();
         $company = $this->em->find(Company::class, $id);
-        if (!$company instanceof Company || !$this->canView($me, $company)) {
+        if (!$company instanceof Company || !$this->canView($company)) {
             throw new NotFoundHttpException('Empresa não encontrada.');
         }
-        if ($manage && !$this->canManage($me, $company)) {
+        if ($manage && !$this->canManage($company)) {
             throw new AccessDeniedHttpException('Somente administradores da empresa.');
         }
 
@@ -69,23 +87,23 @@ final class MonitorAccess
     }
 
     /** @return list<Company> */
-    public function companies(): array
+    public function companies(bool $check = true): array
     {
-        $me = $this->require();
-        if ($me->isSuperAdmin() || $me->isSystem()) {
-            return $this->em->getRepository(Company::class)->findBy([], ['name' => 'ASC']);
+        if ($check) {
+            $this->require();
         }
+        $all = $this->em->getRepository(Company::class)->findBy([], ['name' => 'ASC']);
 
-        return $me->getCompany() ? [$me->getCompany()] : [];
+        return array_values(array_filter($all, fn (Company $c) => $this->canView($c)));
     }
 
-    public function requireSuperAdmin(): MonitorUser
+    public function requireSuperAdmin(): People
     {
-        $me = $this->require();
-        if (!$me->isSuperAdmin()) {
+        $people = $this->require();
+        if (!$this->isSuperAdmin()) {
             throw new AccessDeniedHttpException('Somente super-administradores.');
         }
 
-        return $me;
+        return $people;
     }
 }
