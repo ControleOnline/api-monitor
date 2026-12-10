@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\CompanyRepository;
+use ControleOnline\Entity\People;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -42,6 +43,11 @@ class Company
     /** "sha256:<hex>" of the registration token used by the healthcheck agents. The token itself is never stored. */
     #[ORM\Column(length: 71, nullable: true)]
     private ?string $registrationTokenHash = null;
+
+    /** The company in the people model of the CO: access comes from its people_link (PeopleRoleService). */
+    #[ORM\ManyToOne(targetEntity: People::class)]
+    #[ORM\JoinColumn(name: 'people_id', referencedColumnName: 'id', nullable: true)]
+    private ?People $people = null;
 
     public function __construct(string $name = '', string $slug = '')
     {
@@ -94,6 +100,18 @@ class Company
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getPeople(): ?People
+    {
+        return $this->people;
+    }
+
+    public function setPeople(?People $people): static
+    {
+        $this->people = $people;
+
+        return $this;
     }
 
     public function getRegistrationTokenHash(): ?string
