@@ -1,41 +1,18 @@
-[![Scrutinizer Code Quality](https://scrutinizer-ci.com/g/controleonline/api-community/badges/quality-score.png?b=master)](https://scrutinizer-ci.com/g/controleonline/api-platform-community/?branch=master)
+[![Scrutinizer Code Quality](https://scrutinizer-ci.com/g/controleonline/api-monitor/badges/quality-score.png?b=master)](https://scrutinizer-ci.com/g/controleonline/api-monitor/?branch=master)
 
-# API - Controle Online
-API - Controle Online
+# api-monitor
 
-### Cadastro inicial (auto-cadastro)
+API do C3PO, o monitor da Controle Online: fork do [api-community](https://github.com/ControleOnline/api-community) (PHP/Symfony + API Platform) com o checador, os alertas e a gestão de empresas, usuários e serviços. Responde em `/`; o painel [app-monitor](https://github.com/ControleOnline/app-monitor) fica em `/admin`.
 
-Os endpoints públicos de cadastro inicial aceitos pelo backend são:
+## Escopo
 
-- `POST /create-account`
-- `POST /users/create-account` (compatibilidade com front-end legado)
+- Checador (`GET /monitor/run`, cron de minuto em minuto), alertas por e-mail, Telegram e WhatsApp, e IA.
+- Serviços lidos do banco de cada cliente (modelo multi-tenancy), do SDK de healthcheck e de monitores cadastrados.
+- Código do api-community acompanhado pelo remote `upstream`.
 
-### Submodules
-[Instalacao e dependencias](https://github.com/ControleOnline/api-community/wiki/Instalacao)
+## Instalacao
 
-## Public signup compatibility
-
-The main API exposes the legacy public signup route `^/users/create-account$` in `config/packages/security.yaml` so older web clients can reach the current initial registration flow without authentication.
-
-Keep this alias aligned with the canonical `POST /create-account` endpoint in the people module.
-
-
-### Front Ends
-
-<a href="https://github.com/ControleOnline/controle-online" target="_blank">
-  <img src="https://www.controleonline.com/wp-content/uploads/2018/08/aplicaticos_app.png" />
-</a>
-<a href="https://github.com/ControleOnline/pdv-community" target="_blank">
-  <img src="https://www.cielo.com.br/assets_cielo/cielo_store/features/mobile/cielo-lio.png" />
-</a>
-
-### Comercial Contacts
-
-<a href="https://www.controleonline.com/" target="_blank">
-  <img src="https://www.controleonline.com/wp-content/uploads/2018/09/logo_cc_sembranco.svg" />
-</a>
-
-
+[Instalacao na wiki](https://github.com/ControleOnline/api-monitor/wiki/Instalacao)
 
 ### Contact for Developers
 
@@ -45,12 +22,12 @@ Keep this alias aligned with the canonical `POST /create-account` endpoint in th
 
 ### Top contributors
 
-<a href="https://github.com/ControleOnline/api-community/graphs/contributors" target="_blank">
-  <img src="https://contrib.rocks/image?repo=ControleOnline/api-community" />
+<a href="https://github.com/ControleOnline/api-monitor/graphs/contributors" target="_blank">
+  <img src="https://contrib.rocks/image?repo=ControleOnline/api-monitor" />
 </a>
 
 ## Links obrigatorios
 
 - [Documentacao para clientes](http://ajuda.controleonline.com/)
 - [Site institucional](http://controleonline.com/)
-- [Wiki tecnica](https://github.com/ControleOnline/api-community/wiki)
+- [Wiki tecnica](https://github.com/ControleOnline/api-monitor/wiki)
