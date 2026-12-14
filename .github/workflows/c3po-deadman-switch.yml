@@ -1,0 +1,93 @@
+name: C3PO dead-man switch
+
+# External watchdog for the C3PO monitor cron (ControleOnline/api-monitor#14).
+# Runs on GitHub infrastructure, so it keeps working when the monitor host or Paperclip is down.
+# The host cron wrapper (/usr/local/bin/c3po-monitor-run) writes the timestamp of the last
+# HTTP 200 from /monitor/run to /cron-heartbeat.json. If that timestamp is older than
+# MAX_AGE_SECONDS, or the heartbeat is unreachable, this job opens (or updates) ONE issue
+# labeled agent:sysadmin + c3po:deadman. On recovery it comments the outage window and
+# keeps the issue open so the SysAdmin closes it with the root cause.
+# Note: GitHub may delay scheduled runs by several minutes; the threshold accounts for that.
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch:
+    inputs:
+      max_age_seconds:
+        description: 'Override threshold (use 1 to simulate a dead monitor)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: c3po-deadman-switch
+  cancel-in-progress: false
+
+env:
+  HEARTBEAT_URL: https://r2d2.controleonline.com/cron-heartbeat.json
+  MAX_AGE_SECONDS: ${{ inputs.max_age_seconds || '600' }}
+  LABEL: c3po:deadman
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check heartbeat and open/update the SysAdmin issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -u
+          now=$(date +%s)
+          body=$(curl -sS -m 20 --retry 2 --retry-delay 5 -w '\n%{http_code}' "$HEARTBEAT_URL" 2>&1) || true
+          code=${body##*$'\n'}; json=${body%$'\n'*}
+          last=$(printf '%s' "$json" | jq -r '.last_success // 0' 2>/dev/null || echo 0)
+          [[ "$last" =~ ^[0-9]+$ ]] || last=0
+          age=$(( now - last ))
+          last_http=$(printf '%s' "$json" | jq -r '.last_http // "?"' 2>/dev/null || echo '?')
+          echo "heartbeat http=$code last_success=$last age=${age}s last_cron_http=$last_http threshold=${MAX_AGE_SECONDS}s"
+
+          gh label create "$LABEL" --color B60205 --description 'C3PO dead-man switch (external watchdog)' 2>/dev/null || true
+          issue=$(gh issue list --state open --label "$LABEL" --json number --jq '.[0].number // empty')
+          stamp=$(TZ=America/Sao_Paulo date '+%Y-%m-%d %H:%M:%S %Z')
+          lastfmt=$( [ "$last" -gt 0 ] && TZ=America/Sao_Paulo date -d "@$last" '+%Y-%m-%d %H:%M:%S %Z' || echo 'never' )
+
+          if [ "$code" = 200 ] && [ "$age" -le "$MAX_AGE_SECONDS" ]; then
+            if [ -n "$issue" ] && ! gh issue view "$issue" --json labels --jq '.labels[].name' | grep -qx 'c3po:recovered'; then
+              gh label create 'c3po:recovered' --color 0E8A16 --description 'Dead-man switch saw the monitor back' 2>/dev/null || true
+              gh issue comment "$issue" --body "✅ **Recuperado** em ${stamp}: último \`/monitor/run\` HTTP 200 em ${lastfmt} (idade ${age}s). Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          A issue continua aberta: o SysAdmin registra causa raiz, período fora e prevenção antes de fechar."
+              gh issue edit "$issue" --add-label 'c3po:recovered'
+            fi
+            echo "OK"; exit 0
+          fi
+
+          reason="heartbeat HTTP ${code}"
+          [ "$code" = 200 ] && reason="sem HTTP 200 do /monitor/run há ${age}s (limite ${MAX_AGE_SECONDS}s)"
+          msg="🚨 **C3PO dead-man switch** em ${stamp}: ${reason}.
+
+          - Heartbeat: ${HEARTBEAT_URL}
+          - Último sucesso do cron: ${lastfmt}
+          - Último HTTP do cron: ${last_http}
+          - Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+          Verificar no host do monitor: \`/var/log/c3po-cron/monitor-run.log\`, \`crontab -u monitor -l\`, pool \`php8.5-fpm\` [monitor], nginx error log."
+          if [ -z "$issue" ]; then
+            gh issue create --title "C3PO dead-man switch: monitor sem sucesso há mais de ${MAX_AGE_SECONDS}s" \
+              --label "$LABEL" --label 'agent:sysadmin' --body "$msg"
+          else
+            was_recovered=$(gh issue view "$issue" --json labels --jq '.labels[].name' | grep -cx 'c3po:recovered' || true)
+            gh issue edit "$issue" --remove-label 'c3po:recovered' --add-label 'agent:sysadmin' 2>/dev/null || true
+            # Throttle repeated comments to one per hour while the same outage lasts; a new outage always comments.
+            lastc=$(gh issue view "$issue" --json comments --jq '[.comments[] | select(.body|startswith("🚨"))] | last | .createdAt // empty')
+            if [ "$was_recovered" -gt 0 ] || [ -z "$lastc" ] || [ $(( now - $(date -d "$lastc" +%s) )) -ge 3600 ]; then
+              gh issue comment "$issue" --body "$msg"
+            fi
+          fi
+          exit 1
