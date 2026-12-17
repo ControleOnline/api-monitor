@@ -1,0 +1,75 @@
+name: Deploy C3PO API
+
+# Merge into master (RC promoted) builds the release here and publishes it on the C3PO host; a manual run can
+# publish any tag or sha. The host is small (1 GB): composer runs on the runner, the host only unpacks and swaps
+# (scripts/host/c3po-deploy.sh, installed there as the forced command of this key, with rollback by /health).
+# The host accepts SSH only from the gateway, where the same key may do nothing but forward to it.
+#   vars:    C3PO_DEPLOY=on enables it; C3PO_SSH_HOST, C3PO_SSH_KNOWN_HOSTS (host and gateway lines),
+#            C3PO_SSH_JUMP (user@gateway), C3PO_SSH_USER (default monitor)
+#   secret:  C3PO_DEPLOY_KEY
+on:
+  push:
+    branches: [master]
+    paths-ignore: ['docs/**', '.release/**', '.github/**', '**.md']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: 'Tag or commit to publish (empty: the commit of this run)'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-c3po-api
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: vars.C3PO_DEPLOY == 'on' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Only code already in master
+        run: git merge-base --is-ancestor HEAD origin/master
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, curl, gd, intl, mbstring, mysql, soap, xsl, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Build
+        run: |
+          composer install --no-dev --optimize-autoloader --prefer-dist --no-scripts --no-interaction --no-progress
+          tar --exclude=./.git --exclude=./.github --exclude=./var --exclude='./.env.local*' --exclude=./tests \
+            -czf "$RUNNER_TEMP/release.tgz" .
+
+      - name: Publish
+        env:
+          SSH_KEY: ${{ secrets.C3PO_DEPLOY_KEY }}
+          KNOWN_HOSTS: ${{ vars.C3PO_SSH_KNOWN_HOSTS }}
+          TARGET: ${{ vars.C3PO_SSH_USER || 'monitor' }}@${{ vars.C3PO_SSH_HOST }}
+          JUMP: ${{ vars.C3PO_SSH_JUMP }}
+        run: |
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -J "$JUMP" "$TARGET" < "$RUNNER_TEMP/release.tgz"
+
+      - name: Public health
+        run: |
+          expected=$(tr -d '[:space:]' < VERSION)
+          curl -fsS --retry 5 --retry-delay 5 https://c3po.controleonline.com/health | tee /dev/stderr | grep -q "\"version\":\"$expected\""
+
+      - name: Remove SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_ed25519
