@@ -86,7 +86,7 @@ class RunCycle
                     break; // not enough time left: the rest waits for the next call
                 }
                 $queue = array_slice($queue, Checker::CONCURRENCY);
-                $results += $this->checker->check($batch);
+                $results += $this->checker->check($batch, $deadline);
             }
 
             $transitions = [];

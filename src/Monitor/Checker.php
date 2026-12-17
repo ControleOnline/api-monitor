@@ -17,6 +17,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 class Checker
 {
     public const CONCURRENCY = 10;
+    /** Pause before the single recheck of the targets that failed to connect. */
+    private const RECHECK_DELAY = 1.0;
 
     private readonly Client $http;
 
@@ -27,21 +29,44 @@ class Checker
         #[Autowire(env: 'MONITOR_NAME')]
         string $monitorName = 'monitor',
     ) {
-        $this->http = new Client(array_filter([
-            'handler' => $handler,
+        $this->http = new Client([
             'http_errors' => false,
             'allow_redirects' => ['max' => 5],
             'headers' => ['User-Agent' => 'ControleOnline-Monitor/' . $monitorName],
-        ]));
+        ] + (null === $handler ? [] : ['handler' => $handler]));
+    }
+
+    /**
+     * Targets that failed to connect are checked once more before the failure counts: edge protections drop or reset
+     * the first connection of an outside address, which is not an outage. Skipped when $deadline leaves no time.
+     *
+     * @param list<Target> $targets
+     * @param float|null   $deadline microtime(true) limit of the cycle
+     * @return array<string, CheckResult> keyed by Target::key()
+     */
+    public function check(array $targets, ?float $deadline = null): array
+    {
+        [$results, $recheck] = $this->pass($targets);
+        if (!$recheck) {
+            return $results;
+        }
+        $needed = self::RECHECK_DELAY + max(array_map(static fn (Target $t) => $t->timeout, $recheck)) + 1;
+        if (null !== $deadline && $deadline - microtime(true) < $needed) {
+            return $results;
+        }
+        usleep((int) (self::RECHECK_DELAY * 1_000_000));
+
+        return array_replace($results, $this->pass($recheck)[0]);
     }
 
     /**
      * @param list<Target> $targets
-     * @return array<string, CheckResult> keyed by Target::key()
+     * @return array{0: array<string, CheckResult>, 1: list<Target>} results and the targets worth a recheck
      */
-    public function check(array $targets): array
+    private function pass(array $targets): array
     {
         $results = [];
+        $recheck = [];
         $started = [];
         $requests = function () use ($targets, &$started) {
             foreach ($targets as $i => $target) {
@@ -56,18 +81,24 @@ class Checker
             }
         };
 
-        $elapsed = static fn (int $i) => (int) round((microtime(true) - ($started[$i] ?? microtime(true))) * 1000);
+        // By reference: an arrow function would copy $started while it is still empty.
+        $elapsed = static function (int $i) use (&$started): int {
+            return (int) round((microtime(true) - ($started[$i] ?? microtime(true))) * 1000);
+        };
         (new Pool($this->http, $requests(), [
             'concurrency' => self::CONCURRENCY,
             'fulfilled' => function (ResponseInterface $response, int $i) use ($targets, &$results, $elapsed) {
                 $results[$targets[$i]->key()] = $this->evaluate($targets[$i], $response, $elapsed($i));
             },
-            'rejected' => function (\Throwable $reason, int $i) use ($targets, &$results, $elapsed) {
+            'rejected' => function (\Throwable $reason, int $i) use ($targets, &$results, &$recheck, $elapsed) {
+                if ($reason instanceof ConnectException && in_array($targets[$i]->method, ['GET', 'HEAD'], true)) {
+                    $recheck[] = $targets[$i];
+                }
                 $results[$targets[$i]->key()] = new CheckResult(false, null, $elapsed($i), self::describe($reason));
             },
         ]))->promise()->wait();
 
-        return $results;
+        return [$results, $recheck];
     }
 
     private function evaluate(Target $target, ResponseInterface $response, int $ms): CheckResult
@@ -96,6 +127,13 @@ class Checker
     }
 
     public static function describe(\Throwable $e): string
+    {
+        $errno = $e instanceof ConnectException || $e instanceof RequestException ? ($e->getHandlerContext()['errno'] ?? null) : null;
+
+        return self::summary($e) . ($errno ? ' (cURL ' . (int) $errno . ')' : '');
+    }
+
+    private static function summary(\Throwable $e): string
     {
         return match (true) {
             $e instanceof ConnectException && str_contains(strtolower($e->getMessage()), 'timed out') => 'timeout',
