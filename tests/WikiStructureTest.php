@@ -16,7 +16,7 @@ final class WikiStructureTest extends TestCase
         self::assertIsString($gitmodules);
         self::assertMatchesRegularExpression('/path\s*=\s*docs\/wiki/', $gitmodules);
         self::assertMatchesRegularExpression(
-            '/url\s*=\s*https:\/\/github\.com\/ControleOnline\/api-community\.wiki\.git/',
+            '/url\s*=\s*https:\/\/github\.com\/ControleOnline\/api-monitor\.wiki\.git/',
             $gitmodules
         );
     }

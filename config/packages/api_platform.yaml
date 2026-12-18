@@ -37,8 +37,5 @@ api_platform:
     collection:
         pagination:
             items_per_page_parameter_name: itemsPerPage
-    graphql:
-        graphiql:
-            enabled: true
     eager_loading:
         max_joins: 100
