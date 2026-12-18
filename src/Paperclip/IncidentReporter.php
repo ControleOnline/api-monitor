@@ -98,7 +98,7 @@ class IncidentReporter
             if (null === $incident['recovered_at'] && StateStore::DOWN !== ($state['status'] ?? null)) {
                 $incident['recovered_at'] = $now;
             }
-            // Evidence for the post-recovery report (agents-mcp#394): folded on every run, so nothing is lost.
+            // Evidence for the post-recovery report (agents-brain-community#394): folded on every run, so nothing is lost.
             $incident = RecoveryReport::observe($incident, $state ?? []);
 
             // Drop grouped into an unstable incident: silent, gone on recovery (or its own issue if it lasts).
@@ -495,7 +495,7 @@ class IncidentReporter
     }
 
     /**
-     * Post-recovery report delivered to the SysAdmin task (agents-mcp#394); the incident stays open until it is sent.
+     * Post-recovery report delivered to the SysAdmin task (agents-brain-community#394); the incident stays open until it is sent.
      *
      * @param array<string, mixed> $incident
      * @param array<string, mixed> $state
