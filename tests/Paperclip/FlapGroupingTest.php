@@ -116,6 +116,40 @@ final class FlapGroupingTest extends TestCase
         self::assertCount(1, $this->calls(), 'still down after the limit: it is a real outage');
     }
 
+    public function testOscillationEndsWithAReportCountingTheGroupedDrops(): void
+    {
+        $ok = new Response(201, [], '{"id":"i1","identifier":"FTC-1"}');
+        $tracker = new FlapTracker($this->files, 2, 1800);
+        $tracker->drop('acme/site', time() - 100);
+        $r = $this->reporter([$ok, new Response(201, [], '{}'), new Response(201, [], '{}')], $tracker);
+
+        $r($this->down(), [], microtime(true) + 60); // 2nd drop: the unstable incident, with its issue
+        $this->setStatus('up');
+        $r($this->up(), [], microtime(true) + 60);
+        foreach ([1, 2] as $_) { // two more drops: grouped, silent
+            $this->setStatus('down');
+            $r($this->down(), [], microtime(true) + 60);
+            $this->setStatus('up');
+            $r($this->up(), [], microtime(true) + 60);
+        }
+        self::assertCount(2, $this->calls(), 'issue + its own recovery comment; the grouped drops stay silent');
+
+        $r([], [], microtime(true) + 60);
+        self::assertCount(2, $this->calls(), 'oscillation still on: no report yet');
+
+        $flaps = $this->files->read('paperclip', 'flaps');
+        $flaps['acme/site']['unstable_until'] = time() - 1;
+        $this->files->write('paperclip', 'flaps', $flaps);
+        $r([], [], microtime(true) + 60);
+        $r([], [], microtime(true) + 60);
+
+        self::assertCount(3, $this->calls(), 'one report, not repeated');
+        $body = json_decode((string) $this->history[2]['request']->getBody(), true)['body'];
+        self::assertStringContainsString('Relatório pós-recuperação', $body);
+        self::assertStringContainsString('Quedas agrupadas depois da primeira:** 2', $body);
+        self::assertSame([], $this->files->read('paperclip', 'flaps'));
+    }
+
     /** @return list<string> */
     private function calls(): array
     {

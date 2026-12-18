@@ -12,7 +12,7 @@ final class HealthWarnings
 {
     /** metric => [label, warning, critical, unit] */
     public const DEFAULTS = [
-        'disk_used_percent' => ['Disco usado', 85, 95, '%'],
+        'disk_used_percent' => ['Disco usado', 85, 90, '%'],
         'memory_used_percent' => ['Memória usada', 90, 97, '%'],
         'swap_used_percent' => ['Swap usado', 50, 80, '%'],
         'cpu_load_percent' => ['Carga da CPU', 100, 200, '%'],
