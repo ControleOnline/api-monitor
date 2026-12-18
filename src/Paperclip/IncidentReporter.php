@@ -35,6 +35,7 @@ class IncidentReporter
         private readonly SecretBox $box,
         private readonly StateStore $states,
         private readonly JsonFileStore $files,
+        private readonly ?GithubIssueClient $github = null,
         #[Autowire(env: 'MONITOR_NAME')]
         private readonly string $monitorName = 'monitor',
     ) {
@@ -52,7 +53,8 @@ class IncidentReporter
             return ['paperclip' => ['open' => 0]];
         }
         $settings = $this->settings();
-        if (null === $settings) {
+        $github = null !== $this->github && $this->github->enabled();
+        if (null === $settings && !$github) {
             return ['paperclip' => ['configured' => false]]; // nothing is tracked until the connection is ready
         }
 
@@ -75,7 +77,7 @@ class IncidentReporter
             }
         }
 
-        $count = ['created' => 0, 'commented' => 0, 'failed' => 0, 'open' => 0];
+        $count = ['created' => 0, 'commented' => 0, 'failed' => 0, 'open' => 0, 'github' => 0];
         $states = [];
         foreach ($incidents as $key => $incident) {
             $states[$incident['client']] ??= $this->states->forClient($incident['client']);
@@ -83,6 +85,25 @@ class IncidentReporter
             // Service gone from the sources or no longer DOWN without a transition seen here: the incident is over.
             if (null === $incident['recovered_at'] && StateStore::DOWN !== ($state['status'] ?? null)) {
                 $incident['recovered_at'] = $now;
+            }
+
+            // Orchestrator down (or an incident already escalated on GitHub): the independent channel, not Paperclip.
+            if ($github && (isset($incident['github_issue']) || $this->github->isOrchestrator($key, $state['target'] ?? []))) {
+                if ($deadline - microtime(true) < self::SECONDS_PER_CALL) {
+                    $incidents[$key] = $incident;
+                    continue;
+                }
+                $incident = $this->followGithub($incident, $key, $state ?? [], $clients, $count);
+                if (null === $incident) {
+                    unset($incidents[$key]);
+                } else {
+                    $incidents[$key] = $incident;
+                }
+                continue;
+            }
+            if (null === $settings) {
+                $incidents[$key] = $incident; // Paperclip not configured: kept for when it is
+                continue;
             }
 
             if (null !== $incident['recovered_at'] && null === $incident['issue_id']) {
@@ -146,6 +167,10 @@ class IncidentReporter
                 if (1 === $incident['attempts']) {
                     $this->record($incident, $e->getMessage() . ' Nova tentativa na próxima rodada.');
                 }
+                if ($github && null === $incident['issue_id'] && null === $incident['recovered_at']) {
+                    // Paperclip refused or is unreachable: escalate through GitHub, once for this incident.
+                    $incident = $this->followGithub($incident, $key, $state ?? [], $clients, $count) ?? $incident;
+                }
             }
             $incidents[$key] = $incident;
         }
@@ -154,6 +179,60 @@ class IncidentReporter
         $this->files->write('paperclip', 'incidents', $incidents);
 
         return ['paperclip' => $count];
+    }
+
+    /**
+     * GitHub channel (api-monitor#13): one issue per incident (kept in the incident, so no repeat on each run), one
+     * comment when the service is back. Returns null when the incident is finished.
+     *
+     * @param array<string, mixed> $incident
+     * @param array<string, mixed> $state
+     * @param array<string, array<string, mixed>> $clients
+     * @param array<string, int> $count
+     * @return array<string, mixed>|null
+     */
+    private function followGithub(array $incident, string $key, array $state, array $clients, array &$count): ?array
+    {
+        try {
+            if (!isset($incident['github_issue'])) {
+                if (null !== $incident['recovered_at']) {
+                    return null; // recovered before any issue existed
+                }
+                $body = "> Canal independente do orquestrador (api-monitor#13): issue aberta pelo C3PO porque o Paperclip está fora ou recusou o aviso.\n\n" . $this->description($incident, $state, $clients);
+                $incident['github_issue'] = $this->github->createIssue($this->title($incident, $state, $clients), $body);
+                $incident['last_error'] = null;
+                ++$count['github'];
+                $this->recordGithub($incident, null);
+            } elseif (null !== $incident['recovered_at']) {
+                $this->github->comment((int) $incident['github_issue'], $this->recoveryComment($incident));
+                ++$count['commented'];
+                $this->recordGithub($incident, null);
+
+                return null;
+            }
+        } catch (GithubIssueException $e) {
+            ++$incident['attempts'];
+            $incident['last_error'] = $e->getMessage();
+            ++$count['failed'];
+            if (1 === $incident['attempts']) {
+                $this->recordGithub($incident, $e->getMessage() . ' Nova tentativa na próxima rodada.');
+            }
+        }
+
+        return $incident;
+    }
+
+    /** @param array<string, mixed> $incident */
+    private function recordGithub(array $incident, ?string $error): void
+    {
+        $this->states->recordAlert($incident['client'], $incident['id'], [
+            'at' => time(),
+            'event' => null === $incident['recovered_at'] ? 'down' : 'up',
+            'to' => 'GitHub' . (isset($incident['github_issue']) ? ' · issue #' . $incident['github_issue'] : ''),
+            'result' => null === $error ? 'sent' : 'failed',
+            'error' => $error,
+            'monitor' => $this->monitorName,
+        ]);
     }
 
     /** Null when the issue state was checked less than LOOKUP_INTERVAL ago. */
