@@ -20,6 +20,9 @@ class Checker
     /** Pause before the single recheck of the targets that failed to connect. */
     private const RECHECK_DELAY = 1.0;
 
+    /** Check type WebSocket: handshake only, HTTP 101 is up (the stored method is "WS"). */
+    public const WEBSOCKET = 'WS';
+
     private readonly Client $http;
 
     public function __construct(
@@ -73,10 +76,18 @@ class Checker
                 yield $i => function () use ($target, $i, &$started) {
                     $started[$i] = microtime(true);
 
-                    return $this->http->sendAsync(new Request($target->method, $target->url, ['Accept' => $target->contract ? 'application/json' : '*/*']), [
+                    return $this->http->sendAsync(new Request(self::WEBSOCKET === $target->method ? 'GET' : $target->method, $target->url, self::headers($target)), [
                         'timeout' => $target->timeout,
                         'connect_timeout' => min(5, $target->timeout),
-                    ]);
+                    ] + (self::WEBSOCKET === $target->method ? [
+                        // After 101 cURL keeps waiting for a body that never ends (the socket is now the WebSocket):
+                        // aborting on the headers is the "close right after the handshake" and saves the timeout.
+                        'on_headers' => static function (mixed $response): void {
+                            if ($response instanceof ResponseInterface && 101 === $response->getStatusCode()) {
+                                throw new \RuntimeException('websocket handshake done');
+                            }
+                        },
+                    ] : []));
                 };
             }
         };
@@ -91,7 +102,12 @@ class Checker
                 $results[$targets[$i]->key()] = $this->evaluate($targets[$i], $response, $elapsed($i));
             },
             'rejected' => function (\Throwable $reason, int $i) use ($targets, &$results, &$recheck, $elapsed) {
-                if ($reason instanceof ConnectException && in_array($targets[$i]->method, ['GET', 'HEAD'], true)) {
+                if (self::WEBSOCKET === $targets[$i]->method && $reason instanceof RequestException && 101 === $reason->getResponse()?->getStatusCode()) {
+                    $results[$targets[$i]->key()] = $this->evaluate($targets[$i], $reason->getResponse(), $elapsed($i));
+
+                    return;
+                }
+                if ($reason instanceof ConnectException && in_array($targets[$i]->method, ['GET', 'HEAD', self::WEBSOCKET], true)) {
                     $recheck[] = $targets[$i];
                 }
                 $results[$targets[$i]->key()] = new CheckResult(false, null, $elapsed($i), self::describe($reason));
@@ -101,9 +117,29 @@ class Checker
         return [$results, $recheck];
     }
 
+    /** @return array<string, string> */
+    private static function headers(Target $target): array
+    {
+        if (self::WEBSOCKET === $target->method) {
+            return [
+                'Connection' => 'Upgrade',
+                'Upgrade' => 'websocket',
+                'Sec-WebSocket-Version' => '13',
+                'Sec-WebSocket-Key' => base64_encode(random_bytes(16)),
+            ];
+        }
+
+        return ['Accept' => $target->contract ? 'application/json' : '*/*'];
+    }
+
     private function evaluate(Target $target, ResponseInterface $response, int $ms): CheckResult
     {
         $status = $response->getStatusCode();
+        if (self::WEBSOCKET === $target->method) {
+            // The handshake is the whole check: 101 means the WebSocket server is up; anything else (502 from the
+            // proxy when the process is down, 200 from a plain site...) is a failure. The connection is not kept.
+            return new CheckResult(101 === $status, $status, $ms, 101 === $status ? null : 'unexpected HTTP ' . $status . ' on WebSocket handshake');
+        }
         $ok = in_array($status, $target->expectedStatus, true);
         $error = $ok ? null : 'unexpected HTTP ' . $status;
 
