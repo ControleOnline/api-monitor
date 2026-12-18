@@ -46,6 +46,9 @@ final class ContractValidator
                 $metrics[$key] = is_string($data[$key]) && 'is_numeric' === $check ? (float) $data[$key] : $data[$key];
             }
         }
+        if (null !== ($errors = self::errors500($data['errors_500'] ?? null))) {
+            $metrics['errors_500'] = $errors;
+        }
         if (isset($data['checks']) && is_array($data['checks'])) {
             foreach ($data['checks'] as $name => $check) {
                 if (is_string($name) && in_array($check['status'] ?? null, self::STATUSES, true)) {
@@ -55,6 +58,30 @@ final class ContractValidator
         }
 
         return ['valid' => true, 'status' => $data['status'], 'metrics' => $metrics ?: null];
+    }
+
+    /**
+     * Optional errors_500 block (sdk 1.2): count and the newest times (UTC ISO 8601, newest first, up to 20).
+     * Anything that is not a well-formed time is dropped; no error details are kept.
+     *
+     * @return array{count: int, last: list<string>}|null
+     */
+    private static function errors500(mixed $block): ?array
+    {
+        if (!is_array($block) || !is_int($block['count'] ?? null) || $block['count'] < 0) {
+            return null;
+        }
+        $last = [];
+        foreach (is_array($block['last'] ?? null) ? $block['last'] : [] as $time) {
+            if (is_string($time) && strlen($time) <= 40 && false !== strtotime($time)) {
+                $last[] = $time;
+            }
+            if (count($last) >= 20) {
+                break;
+            }
+        }
+
+        return ['count' => $block['count'], 'last' => $last];
     }
 
     /**

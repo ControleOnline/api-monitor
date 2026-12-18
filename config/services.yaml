@@ -128,6 +128,7 @@ services:
         calls:
             - afterChecks: ['@App\Alert\AlertDispatcher']
             - afterChecks: ['@App\Paperclip\IncidentReporter']
+            - afterChecks: ['@App\Paperclip\Errors500Reporter']
 
     # Guzzle handler used by the checker, the alert channels, the AI webhook and Paperclip (fake in tests).
     monitor.http_handler:
