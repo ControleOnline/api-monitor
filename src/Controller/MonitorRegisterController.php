@@ -51,7 +51,7 @@ final class MonitorRegisterController
             return new JsonResponse(['error' => 'too many registered services'], 422);
         }
 
-        return new JsonResponse(['status' => 'registered', 'id' => $result['id']], $result['created'] ? 201 : 200);
+        return new JsonResponse(['status' => $result['migrated'] ? 'migrated' : 'registered', 'id' => $result['id']], $result['created'] ? 201 : 200);
     }
 
     private function clientForToken(string $token): ?string
