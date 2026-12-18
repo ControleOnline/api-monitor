@@ -14,6 +14,7 @@ final class HealthWarnings
     public const DEFAULTS = [
         'disk_used_percent' => ['Disco usado', 85, 95, '%'],
         'memory_used_percent' => ['Memória usada', 90, 97, '%'],
+        'swap_used_percent' => ['Swap usado', 50, 80, '%'],
         'cpu_load_percent' => ['Carga da CPU', 100, 200, '%'],
         'cpu_iowait_percent' => ['Espera de I/O', 20, 50, '%'],
         'collected_age_seconds' => ['Idade dos dados', 300, 900, 's'],
@@ -86,6 +87,7 @@ final class HealthWarnings
         $values = [
             'disk_used_percent' => $metrics['disk']['used_percent'] ?? null,
             'memory_used_percent' => $metrics['memory']['system_used_percent'] ?? null,
+            'swap_used_percent' => self::swapPercent($metrics['memory'] ?? []),
             'cpu_load_percent' => $metrics['cpu']['load_percent'] ?? null,
             'cpu_iowait_percent' => $metrics['cpu']['iowait_percent'] ?? null,
             'collected_age_seconds' => $metrics['collected_age_seconds'] ?? null,
@@ -103,6 +105,18 @@ final class HealthWarnings
         }
 
         return $warnings;
+    }
+
+    /** Swap in use as a percentage; null when the host reports no swap (or none configured). */
+    private static function swapPercent(mixed $memory): int|float|null
+    {
+        $total = $memory['swap_total_bytes'] ?? null;
+        $used = $memory['swap_used_bytes'] ?? null;
+        if (!is_numeric($total) || !is_numeric($used) || $total <= 0) {
+            return null;
+        }
+
+        return round($used / $total * 100, 1);
     }
 
     /** @param array{label: string, warning: int|float|null, critical: int|float|null, unit: string} $limit */
