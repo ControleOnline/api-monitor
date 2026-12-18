@@ -36,6 +36,9 @@ final class FlapTracker
         $result = ['count' => 1, 'state' => 'normal'];
         $this->files->update('paperclip', 'flaps', function (array $all) use ($key, $now, &$result): array {
             $f = $all[$key] ?? ['drops' => [], 'unstable_until' => 0];
+            if (!empty($f['issue']) && $f['unstable_until'] <= $now) {
+                unset($f['issue'], $f['grouped']); // previous oscillation is over; its report is sent from finished()
+            }
             $f['drops'] = [...array_values(array_filter($f['drops'], fn (int $t) => $now - $t < $this->window)), $now];
             $result['count'] = count($f['drops']);
             if ($f['unstable_until'] > $now) {
@@ -48,7 +51,7 @@ final class FlapTracker
             $all[$key] = $f;
             // forget the services quiet for longer than the window
             foreach ($all as $k => $v) {
-                if (end($v['drops']) < $now - $this->window && $v['unstable_until'] <= $now) {
+                if (empty($v['issue']) && end($v['drops']) < $now - $this->window && $v['unstable_until'] <= $now) {
                     unset($all[$k]);
                 }
             }
@@ -57,6 +60,56 @@ final class FlapTracker
         });
 
         return $result;
+    }
+
+    /** Remembers the issue of the unstable incident, so the closing report of the oscillation goes there. */
+    public function attach(string $key, string $channel, string $ref, int $since): void
+    {
+        $this->files->update('paperclip', 'flaps', function (array $all) use ($key, $channel, $ref, $since): array {
+            if (isset($all[$key])) {
+                $all[$key]['issue'] ??= ['channel' => $channel, 'ref' => $ref, 'since' => $since];
+            }
+
+            return $all;
+        });
+    }
+
+    /** Registers a drop that was grouped into the unstable incident (it has no issue of its own). */
+    public function addGrouped(string $key, int $from, int $to): void
+    {
+        $this->files->update('paperclip', 'flaps', function (array $all) use ($key, $from, $to): array {
+            if (isset($all[$key])) {
+                $all[$key]['grouped'][] = [$from, $to];
+            }
+
+            return $all;
+        });
+    }
+
+    /**
+     * Oscillations over (quiet for a whole window) that still owe their closing report. The entry stays until forget().
+     *
+     * @return array<string, array{channel: string, ref: string, since: int, grouped: list<array{int, int}>}>
+     */
+    public function finished(int $now): array
+    {
+        $out = [];
+        foreach ($this->files->read('paperclip', 'flaps') as $key => $f) {
+            if (!empty($f['issue']) && ($f['unstable_until'] ?? 0) <= $now) {
+                $out[$key] = $f['issue'] + ['grouped' => $f['grouped'] ?? [], 'last' => (int) (end($f['drops']) ?: $now)];
+            }
+        }
+
+        return $out;
+    }
+
+    public function forget(string $key): void
+    {
+        $this->files->update('paperclip', 'flaps', static function (array $all) use ($key): array {
+            unset($all[$key]);
+
+            return $all;
+        });
     }
 
     public function window(): int
