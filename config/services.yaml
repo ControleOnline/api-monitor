@@ -126,6 +126,7 @@ services:
     # Alerts, AI webhooks and Paperclip issues run right after the checks of /monitor/run.
     App\Monitor\RunCycle:
         calls:
+            - afterChecks: ['@App\Monitor\LatencyAlerts'] # raises into the queue, so it runs before the dispatcher
             - afterChecks: ['@App\Alert\AlertDispatcher']
             - afterChecks: ['@App\Paperclip\IncidentReporter']
             - afterChecks: ['@App\Paperclip\Errors500Reporter']
