@@ -5,7 +5,7 @@ namespace App\Tests\Paperclip;
 use App\Paperclip\RecoveryReport;
 use PHPUnit\Framework\TestCase;
 
-/** Post-recovery report of an incident (agents-mcp#394). */
+/** Post-recovery report of an incident (agents-brain-community#394). */
 final class RecoveryReportTest extends TestCase
 {
     public function testObserveCountsOnlyChecksInsideTheOutageAndNeverTwice(): void
