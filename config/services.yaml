@@ -38,31 +38,38 @@ services:
         tags: ["controller.service_arguments"]
 
 
-    # MCP module (controleonline/mcp)
+    # /mcp (controleonline/mcp). The package config is not loaded (App\Kernel::MODULE_PACKAGES): only the server,
+    # its controller, the company scope and the tenant domain subscriber are wired, without the chat AI stack.
+    # App\Mcp\MonitorMcpServer lists and calls only the base tools and the monitor_* tools (api-monitor#10).
     ControleOnline\Service\McpServerService:
+        alias: App\Mcp\MonitorMcpServer
+
+    App\Mcp\MonitorMcpServer:
         arguments:
             $readOnly: false
+            $businessTools: null
 
-    ControleOnline\Service\McpReadQueryProviderInterface:
-        alias: App\Service\McpReadQueryProvider
+    ControleOnline\Service\McpCompanyScopeProviderInterface:
+        alias: ControleOnline\Service\PeopleRoleCompanyScopeProvider
 
-    ControleOnline\Service\McpWriteOperationProviderInterface:
-        alias: App\Service\McpWriteOperationProvider
+    ControleOnline\Service\PeopleRoleCompanyScopeProvider: ~
 
-    App\Service\McpReadQueryProvider:
-        arguments:
-            $timezone: '%timezone%'
-
-    App\Service\McpOperationalReadQueryProvider:
-        arguments:
-            $timezone: '%timezone%'
+    ControleOnline\EventSubscriber\McpTenantDomainSubscriber: ~
 
     ControleOnline\Controller\McpController:
         tags: ['controller.service_arguments']
 
-    # Integration queue resolves ControleOnline\Service\{QueueName}Service via container->has(); must be public
-    ControleOnline\Service\McpChatService:
-        public: true
+    # controleonline/integration is not loaded either; these are the services of it that the kept packages
+    # inject (tasks: TaskInterationService; users: iFoodConnectController). Its entity is mapped in
+    # zz_vendor_entity_paths.yaml.
+    ControleOnline\Service\IntegrationService: ~
+    ControleOnline\Service\AutomationMessagesService: ~
+    ControleOnline\Service\Client\IfoodClient: ~
+
+    # Stand-ins (shims/) for collaborators of the kept packages that live in packages not installed here.
+    ControleOnline\Service\WalletService: ~
+    ControleOnline\Service\Client\WebsocketClient: ~
+    ControleOnline\Service\OrderService: ~
 
     # --- C3PO monitor (ControleOnline/monitor-service#40) ---
     # Monitor classes are private services (value objects and exceptions in these folders are not services).

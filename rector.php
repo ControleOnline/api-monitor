@@ -8,19 +8,10 @@ use Rector\Doctrine\Set\DoctrineSetList;
 return static function (RectorConfig $rectorConfig): void {
     $rectorConfig->paths([
         __DIR__ . '/modules/controleonline/multi-tenancy/src/Entity',
-        __DIR__ . '/modules/controleonline/products/src/Entity',
         __DIR__ . '/modules/controleonline/common/src/Entity',
-        __DIR__ . '/modules/controleonline/financial/src/Entity',
-        __DIR__ . '/modules/controleonline/contract/src/Entity',
-        __DIR__ . '/modules/controleonline/report/src/Entity',
-        __DIR__ . '/modules/controleonline/ead/src/Entity',
-        __DIR__ . '/modules/controleonline/orders/src/Entity',
         __DIR__ . '/modules/controleonline/people/src/Entity',
-        __DIR__ . '/modules/controleonline/queue/src/Entity',
-        __DIR__ . '/modules/controleonline/logistic/src/Entity',
         __DIR__ . '/modules/controleonline/users/src/Entity',
         __DIR__ . '/modules/controleonline/tasks/src/Entity',
-        __DIR__ . '/modules/controleonline/accounting/src/Entity',
     ]);
 
     $rectorConfig->sets([

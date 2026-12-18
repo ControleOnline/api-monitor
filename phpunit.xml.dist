@@ -21,8 +21,9 @@
 
     <testsuites>
         <testsuite name="Project Test Suite">
+            <!-- Only the monitor suite: the controleonline packages are tested in their own repositories, and
+                 here some are installed only as Composer dependencies, without their services (api-monitor#10). -->
             <directory>tests</directory>
-            <directory suffix="Test.php">vendor/controleonline</directory>
         </testsuite>
     </testsuites>
 </phpunit>

@@ -21,6 +21,20 @@ class Kernel extends BaseKernel
         '/vendor/controleonline/*/config',
     ];
 
+    /**
+     * Packages whose services and routes are loaded (api-monitor#10). controleonline/mcp and
+     * controleonline/integration are installed as Composer dependencies only: the monitor wires the /mcp
+     * server itself (config/services.yaml) and the few integration services the kept packages need, so the
+     * business endpoints, chat AI and marketplace services of those packages are not part of the monitor.
+     */
+    private const MODULE_PACKAGES = [
+        'controleonline/common',
+        'controleonline/multi-tenancy',
+        'controleonline/people',
+        'controleonline/tasks',
+        'controleonline/users',
+    ];
+
     public function boot(): void
     {
         parent::boot();
@@ -108,14 +122,11 @@ class Kernel extends BaseKernel
                 $packageDir = \dirname($configDir);
                 $packageName = $this->getComposerPackageName($packageDir);
 
-                if ($packageName !== null) {
-                    if (isset($packageNames[$packageName])) {
-                        continue;
-                    }
-
-                    $packageNames[$packageName] = true;
+                if (!in_array($packageName, self::MODULE_PACKAGES, true) || isset($packageNames[$packageName])) {
+                    continue;
                 }
 
+                $packageNames[$packageName] = true;
                 $configDirs[] = $configDir;
             }
         }
