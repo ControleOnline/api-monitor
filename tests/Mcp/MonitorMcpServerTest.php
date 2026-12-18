@@ -15,7 +15,7 @@ use ControleOnline\Service\McpWriteOperationProviderInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * /mcp of the monitor exposes only the base tools of controleonline/mcp and the monitor_* tools (api-monitor#10).
+ * /mcp of the monitor exposes only the monitor_* tools (api-monitor#10, #20).
  */
 final class MonitorMcpServerTest extends KernelTestCase
 {
@@ -24,13 +24,13 @@ final class MonitorMcpServerTest extends KernelTestCase
         return \App\Kernel::class;
     }
 
-    public function testListsOnlyBaseAndMonitorToolsEvenWithEveryBusinessProvider(): void
+    public function testListsOnlyMonitorToolsEvenWithEveryBusinessProvider(): void
     {
         $server = $this->serverWithBusinessTools();
 
         $names = array_column($server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['result']['tools'], 'name');
 
-        self::assertSame(['list_my_companies', 'health_check', 'monitor_list_services', 'list_capabilities'], $names);
+        self::assertSame(['monitor_list_services'], $names);
         foreach ($names as $name) {
             self::assertTrue(in_array($name, MonitorMcpServer::BASE_TOOLS, true) || str_starts_with($name, 'monitor_'), $name);
         }
@@ -48,7 +48,7 @@ final class MonitorMcpServerTest extends KernelTestCase
         }
     }
 
-    public function testMonitorAndBaseToolsAreStillCalled(): void
+    public function testMonitorToolsAreStillCalledAndBaseToolsAreNot(): void
     {
         $server = $this->serverWithBusinessTools();
 
@@ -56,8 +56,11 @@ final class MonitorMcpServerTest extends KernelTestCase
         self::assertFalse($monitor['result']['isError']);
         self::assertSame(['services' => []], json_decode($monitor['result']['content'][0]['text'], true));
 
-        $health = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'health_check', 'arguments' => []]]);
-        self::assertSame('ok', json_decode($health['result']['content'][0]['text'], true)['status']);
+        // The base tools of the package are not exposed anymore (api-monitor#20).
+        foreach (['health_check', 'list_my_companies', 'list_capabilities'] as $tool) {
+            $response = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => []]]);
+            self::assertSame("Unknown tool: {$tool}", $response['error']['message'], $tool);
+        }
     }
 
     public function testContainerServesTheMonitorServerWithoutBusinessTools(): void
@@ -67,9 +70,9 @@ final class MonitorMcpServerTest extends KernelTestCase
         self::assertInstanceOf(MonitorMcpServer::class, $server);
         $providers = iterator_to_array((new \ReflectionProperty(McpServerService::class, 'toolProviders'))->getValue($server), false);
         self::assertSame([MonitorMcpTools::class], array_map(get_class(...), $providers));
-        // No authenticated user here, so the monitor provider lists nothing: only the base tools remain.
+        // No authenticated user here, so the monitor provider lists nothing: nothing is listed.
         $names = array_column($server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['result']['tools'], 'name');
-        self::assertSame(MonitorMcpServer::BASE_TOOLS, $names);
+        self::assertSame([], $names);
     }
 
     private function serverWithBusinessTools(): MonitorMcpServer

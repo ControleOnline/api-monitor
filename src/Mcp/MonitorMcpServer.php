@@ -7,14 +7,14 @@ namespace App\Mcp;
 use ControleOnline\Service\McpServerService;
 
 /**
- * /mcp of the monitor (api-monitor#10): only the base tools of controleonline/mcp and the monitor_* tools of
- * App\Mcp\MonitorMcpTools. The package also lists business tools (business datasets, LinkedIn, Mercado Livre,
+ * /mcp of the monitor (api-monitor#10): only the monitor_* tools of App\Mcp\MonitorMcpTools (api-monitor#20: the base tools
+ * of controleonline/mcp are not exposed either). The package also lists business tools (business datasets, LinkedIn, Mercado Livre,
  * marketing) that serve packages not installed in the monitor; they are neither listed nor callable here.
  */
 class MonitorMcpServer extends McpServerService
 {
-    /** Base tools of the package that stay available. */
-    public const BASE_TOOLS = ['list_my_companies', 'health_check', 'list_capabilities'];
+    /** Tools of the package kept besides monitor_*: none (api-monitor#20). */
+    public const BASE_TOOLS = [];
 
     /** Prefix of the tools of the monitor provider. */
     public const MONITOR_TOOL_PREFIX = 'monitor_';
