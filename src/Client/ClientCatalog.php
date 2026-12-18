@@ -17,7 +17,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * in it; they are only revealed by the sender that needs them.
  *
  * Shape of one client (the same arrays the cycle, the collector and the alert dispatcher use):
- *   client, name, alerts{confirm_failures, notify_recovery, min_seconds_between_alerts},
+ *   client, name, alerts{confirm_failures, notify_recovery, min_seconds_between_alerts, health_thresholds},
  *   monitors[{id, name, url, method, timeout, expected_status, min_interval, source, contract, enabled}],
  *   ais[{id, name, webhook_url, secret, enabled}],
  *   channels[{id, type, name, enabled, recipients, bot_token, provider, server_url, api_key, origin_number, phone_number_id}]
@@ -89,6 +89,7 @@ final class ClientCatalog
                     'confirm_failures' => (int) $p['confirm_failures'],
                     'notify_recovery' => (bool) $p['notify_recovery'],
                     'min_seconds_between_alerts' => (int) $p['min_seconds_between_alerts'],
+                    'health_thresholds' => is_string($p['health_thresholds'] ?? null) ? (json_decode($p['health_thresholds'], true) ?: null) : null,
                 ];
             }
         }

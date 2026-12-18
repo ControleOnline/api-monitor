@@ -85,6 +85,21 @@ final class AlertDispatcher
         return ['alerts' => $count];
     }
 
+    /**
+     * Condition alert (api-monitor#13): a service that is up but slow, or a host over a limit. Same queue, channels,
+     * rate limiter and circuit breaker as the DOWN/UP alerts; AI webhooks only hear about DOWN.
+     *
+     * @param array<string, mixed> $state state of the service (StateStore) at this moment
+     */
+    public function raiseCondition(string $client, string $id, string $kind, bool $active, string $label, string $detail, array $state): void
+    {
+        $incident = [
+            'client' => $client, 'id' => $id, 'event' => $active ? 'condition' : 'condition_end', 'kind' => $kind,
+            'label' => $label, 'detail' => $detail, 'at' => time(), 'state' => $this->snapshot($state), 'done' => [],
+        ];
+        $this->files->update('alerts', 'queue', static fn (array $queue) => [...$queue, $incident]);
+    }
+
     /** @param array<string, array<string, mixed>> $clients */
     private function enqueue(array $transitions, array $clients, int $now): void
     {
@@ -115,6 +130,9 @@ final class AlertDispatcher
                 $list['channel:' . $channel['id']] = ['kind' => 'channel', 'item' => $channel];
             }
         }
+        if ('condition_end' === $incident['event'] && !$config['alerts']['notify_recovery']) {
+            return [];
+        }
         if ('down' === $incident['event']) {
             foreach ($config['ais'] as $ai) {
                 if ($ai['enabled']) {
@@ -139,7 +157,7 @@ final class AlertDispatcher
 
         if ($this->circuits->isOpen($circuit)) {
             $result = ['result' => 'circuit_open'];
-        } elseif (!$this->limiter->allow($incident['client'], $incident['id'], $key, $incident['event'], $config['alerts']['min_seconds_between_alerts'])) {
+        } elseif (!$this->limiter->allow($incident['client'], $incident['id'], $key, $incident['event'] . ($incident['kind'] ?? ''), $config['alerts']['min_seconds_between_alerts'])) {
             $result = ['result' => 'rate_limited'];
         } else {
             try {
@@ -174,6 +192,9 @@ final class AlertDispatcher
     private function message(array $incident, array $config): array
     {
         $s = $incident['state'];
+        if (isset($incident['kind'])) {
+            return $this->conditionMessage($incident, $config);
+        }
         $down = 'down' === $incident['event'];
         $subject = sprintf('[%s] %s: %s', $this->monitorName, $down ? 'FORA DO AR' : 'NORMALIZADO', $s['target']['name'] ?? $incident['id']);
         $lines = [
@@ -193,6 +214,29 @@ final class AlertDispatcher
         }
         $lines[] = 'Desde: ' . date('d/m/Y H:i:s', (int) ($s['since'] ?? $incident['at']));
         $lines[] = 'Incidente: ' . $incident['client'] . '/' . $incident['id'] . ' · monitor ' . $this->monitorName;
+
+        return [$subject, implode("\n", $lines)];
+    }
+
+    /**
+     * @param array<string, mixed> $incident
+     * @param array<string, mixed> $config
+     * @return array{0: string, 1: string}
+     */
+    private function conditionMessage(array $incident, array $config): array
+    {
+        $s = $incident['state'];
+        $active = 'condition' === $incident['event'];
+        $name = $s['target']['name'] ?? $incident['id'];
+        $subject = sprintf('[%s] %s: %s — %s', $this->monitorName, $active ? 'ALERTA' : 'NORMALIZADO', $name, $incident['label']);
+        $lines = [
+            'Cliente: ' . ('' !== $config['name'] ? $config['name'] : $incident['client']),
+            'Serviço: ' . $name . ' (' . $incident['id'] . ')',
+            'URL: ' . SafeText::url($s['target']['url'] ?? ''),
+            ($active ? 'Condição: ' : 'Voltou ao normal: ') . $incident['detail'],
+            'Quando: ' . date('d/m/Y H:i:s', $incident['at']),
+            'Incidente: ' . $incident['client'] . '/' . $incident['id'] . ' · monitor ' . $this->monitorName,
+        ];
 
         return [$subject, implode("\n", $lines)];
     }
