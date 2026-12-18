@@ -1,3 +1,5 @@
+# Only the MCP JSON-RPC endpoint of controleonline/mcp (/mcp); the chat and voice controllers of the package
+# are not part of the monitor (api-monitor#10).
 controleonline_mcp:
-    resource: ../../vendor/controleonline/mcp/src/Controller/
+    resource: ../../vendor/controleonline/mcp/src/Controller/McpController.php
     type: attribute

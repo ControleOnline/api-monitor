@@ -1,4 +1,6 @@
-# Doctrine mappings only for installed packages that ship src/Entity
+# Doctrine mappings of the kept controleonline packages that ship src/Entity (api-monitor#10).
+# Associations of these entities to classes of packages that are not installed are dropped by
+# App\Doctrine\MissingAssociationTargetListener.
 doctrine:
     orm:
         mappings:
@@ -20,75 +22,16 @@ doctrine:
                 dir: "%kernel.project_dir%/vendor/controleonline/people/src/Entity"
                 prefix: 'ControleOnline\Entity'
                 alias: ControleOnlinePeople
-            ControleOnlineOrders:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/orders/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineOrders
-            ControleOnlineProducts:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/products/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineProducts
-            ControleOnlineFinancial:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/financial/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineFinancial
-            ControleOnlineAccounting:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/accounting/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineAccounting
-            ControleOnlineLogistic:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/logistic/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineLogistic
-            ControleOnlineIntegration:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/integration/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineIntegration
-            ControleOnlineQueue:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/queue/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineQueue
+            # tasks and integration: Doctrine only (no API resources); their services are used by people/tasks.
             ControleOnlineTasks:
                 is_bundle: false
                 type: attribute
                 dir: "%kernel.project_dir%/vendor/controleonline/tasks/src/Entity"
                 prefix: 'ControleOnline\Entity'
                 alias: ControleOnlineTasks
-            ControleOnlineEad:
+            ControleOnlineIntegration:
                 is_bundle: false
                 type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/ead/src/Entity"
+                dir: "%kernel.project_dir%/vendor/controleonline/integration/src/Entity"
                 prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineEad
-            ControleOnlineContract:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/contract/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineContract
-            ControleOnlineReport:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/report/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineReport
-            ControleOnlineMultiTenancy:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/multi-tenancy/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineMultiTenancy
+                alias: ControleOnlineIntegration

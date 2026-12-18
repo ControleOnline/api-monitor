@@ -1,0 +1,8 @@
+# /health in the healthcheck contract 1.1 (controleonline/healthcheck-sdk). Self-registration only happens when
+# HEALTHCHECK_MONITORS, HEALTHCHECK_TOKEN, HEALTHCHECK_URL and HEALTHCHECK_CLIENT are set in the server's .env.local.
+healthcheck:
+    # Same version as the alerts and the run cycle (App\Version): the VERSION file bumped on each release.
+    version: '%env(trim:file:resolve:HEALTHCHECK_VERSION_FILE)%'
+    metrics: true                  # snapshot var/healthcheck-metrics.json, refreshed every minute by App\Schedule
+    # No doctrine_connections: the monitor /health never touches the database, so it stays up while the DB is down.
+    register_on_terminate: true

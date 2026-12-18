@@ -1,6 +1,6 @@
 {
-    "name": "controleonline/api-community",
-    "description": "ControleOnline community API",
+    "name": "controleonline/api-monitor",
+    "description": "ControleOnline service monitor (C3PO) API",
     "license": "MIT",
     "require": {
         "php": "^8.5",
@@ -10,49 +10,26 @@
         "api-platform/core": "^4.0",
         "beberlei/doctrineextensions": "^1.5",
         "composer/installers": "^2.2",
-        "controleonline/accounting": "1.0.5",
         "controleonline/common": "1.0.23",
-        "controleonline/contract": "1.0.5",
-        "controleonline/ead": "1.0.3",
-        "controleonline/financial": "1.0.11",
+        "controleonline/healthcheck-sdk": "1.1.1",
         "controleonline/integration": "1.0.28",
-        "controleonline/logistic": "1.0.3",
         "controleonline/mcp": "1.0.68",
         "controleonline/messages-sdk": "1.0.0",
         "controleonline/multi-tenancy": "1.0.9",
-        "controleonline/orders": "1.0.14",
         "controleonline/people": "1.0.23",
-        "controleonline/products": "1.0.4",
-        "controleonline/queue": "1.0.4",
-        "controleonline/report": "1.0.3",
-        "controleonline/smoke-tests-playground": "1.0.3",
-        "controleonline/spc-sdk": "1.0.0",
         "controleonline/tasks": "1.0.24",
         "controleonline/users": "1.0.12",
-        "controleonline/websocket-server": "1.0.5",
         "controleonline/whatsapp-sdk": "1.0.3",
-        "ctodobom/api-inter": "dev-master",
         "doctrine/doctrine-bundle": "^3.3",
         "doctrine/doctrine-migrations-bundle": "^3.7",
         "doctrine/orm": "^3.2",
         "dompdf/dompdf": "^3.0",
         "dragonmantank/cron-expression": "^3.4",
-        "endroid/qr-code": "^6.0",
-        "fpdf/fpdf": "^1.86",
         "google/auth": "^1.45",
         "guzzlehttp/guzzle": "^7.9",
         "league/html-to-markdown": "^5.1",
-        "league/oauth2-facebook": "^2.2",
-        "league/oauth2-google": "^4.0",
-        "league/oauth2-instagram": "^3.1",
-        "mautic/api-library": "^3.0",
         "nelmio/cors-bundle": "^2.5",
-        "nfephp-org/sped-cte": "dev-master",
-        "nfephp-org/sped-da": "dev-master",
-        "nfephp-org/sped-nfe": "dev-master",
-        "nfephp-org/sped-pos": "dev-master",
         "phpdocumentor/reflection-docblock": "^5.4",
-        "phpoffice/phpspreadsheet": "^5.0",
         "symfony/asset": "^8.1",
         "symfony/console": "^8.1",
         "symfony/doctrine-messenger": "^8.1",
@@ -79,10 +56,7 @@
         "symfony/twig-bundle": "^8.1",
         "symfony/validator": "^8.1",
         "symfony/var-dumper": "^8.1",
-        "symfony/yaml": "^8.1",
-        "tecnickcom/tcpdf": "^6.7",
-        "vich/uploader-bundle": "^2.3",
-        "webonyx/graphql-php": "^15.12"
+        "symfony/yaml": "^8.1"
     },
     "require-dev": {
         "phpunit/phpunit": "^12.1",
@@ -100,7 +74,10 @@
     "autoload": {
         "psr-4": {
             "App\\": "src/"
-        }
+        },
+        "classmap": [
+            "shims/"
+        ]
     },
     "autoload-dev": {
         "psr-4": {
@@ -135,7 +112,6 @@
         "post-update-cmd": [
             "@auto-scripts"
         ],
-        "test:waiter": "vendor/bin/phpunit --configuration phpunit.waiter.xml.dist",
         "test:backend": "vendor/bin/phpunit --configuration phpunit.xml.dist"
     },
     "extra": {
