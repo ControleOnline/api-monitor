@@ -1,12 +1,12 @@
 {
-  "version": "0.2.6",
+  "version": "0.2.7",
   "rc": 1,
-  "branch": "rc/0.2.6-rc.1",
-  "baseMaster": "d25fad63925691af27f64e5c0d039ad51c3c32ac",
+  "branch": "rc/0.2.7-rc.1",
+  "baseMaster": "ea0b4dcf02d4c6aedbb509fbe370f71ac59490ae",
   "tasks": [13],
   "taskRepository": "ControleOnline/api-monitor",
   "frozen": true,
   "repositories": {
-    "ControleOnline/api-monitor": "ab7d83688e584da094f0a7097e931a523508fb24"
+    "ControleOnline/api-monitor": "7c4829635b54fd71df1a9f905aea7c873a688f2b"
   }
 }
