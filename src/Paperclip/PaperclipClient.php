@@ -115,6 +115,25 @@ class PaperclipClient
         ]);
     }
 
+    /**
+     * Current state of an issue: {status, closed_at}. status is the Paperclip status (todo, in_progress, waiting,
+     * done, cancelled, archived...); closed_at is whatever the API reports (completedAt/cancelledAt/closedAt) or null.
+     *
+     * @return array{status: string, closed_at: ?string}
+     */
+    public function getIssue(string $baseUrl, string $key, string $issueId): array
+    {
+        $issue = $this->get($baseUrl, $key, '/api/issues/' . rawurlencode($issueId));
+        if (!isset($issue['status']) || !is_string($issue['status'])) {
+            throw new PaperclipException('Resposta do Paperclip sem status da issue.');
+        }
+
+        return [
+            'status' => strtolower($issue['status']),
+            'closed_at' => isset($issue['closedAt']) ? (string) $issue['closedAt'] : (isset($issue['completedAt']) ? (string) $issue['completedAt'] : (isset($issue['cancelledAt']) ? (string) $issue['cancelledAt'] : null)),
+        ];
+    }
+
     /** @return array<mixed> */
     private function get(string $baseUrl, string $key, string $path): array
     {
