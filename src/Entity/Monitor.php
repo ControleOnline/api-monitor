@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity(fields: ['company', 'code'], message: 'Já existe um item com esse identificador.', errorPath: 'code')]
 class Monitor implements CompanyItem
 {
-    public const METHODS = ['GET', 'HEAD', 'POST'];
+    public const METHODS = ['GET', 'HEAD', 'POST', 'WS'];
     public const SOURCES = ['manual', 'sdk', 'database'];
 
     #[ORM\Id]
