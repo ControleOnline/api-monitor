@@ -22,6 +22,12 @@ class IncidentReporter
 {
     public const SECONDS_PER_CALL = 6;
     private const TIMEZONE = 'America/Sao_Paulo';
+    /** Issue states that mean "someone is on it": the reporter stays silent. */
+    public const OPEN_STATUSES = ['backlog', 'todo', 'in_progress', 'in_review', 'waiting', 'blocked'];
+    /** Issue states that mean "closed": a service still DOWN gets a comment. */
+    public const CLOSED_STATUSES = ['done', 'cancelled', 'archived'];
+    /** The issue state is looked up at most this often per incident. */
+    public const LOOKUP_INTERVAL = 300;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -83,8 +89,25 @@ class IncidentReporter
                 unset($incidents[$key]); // never reached Paperclip: nothing to close
                 continue;
             }
-            if (null === $incident['recovered_at'] && null !== $incident['issue_id']) {
-                $incidents[$key] = $incident; // issue already open, service still DOWN: nothing to do
+            $stillDown = null === $incident['recovered_at'] && null !== $incident['issue_id'];
+            if ($stillDown && null !== ($lookup = $this->dueLookup($incident, $now))) {
+                // Still DOWN with an issue: the real state of the issue decides (open = silence, closed = comment).
+                if ($deadline - microtime(true) < self::SECONDS_PER_CALL) {
+                    $incidents[$key] = $incident;
+                    continue;
+                }
+                try {
+                    $incident = $this->followIssue($incident, $key, $state ?? [], $clients, $settings, $now, $count);
+                } catch (PaperclipException $e) {
+                    $incident['last_lookup_error'] = $e->getMessage(); // silence this round, retry on the next lookup
+                    $incident['issue_status_checked_at'] = $now;
+                    ++$count['failed'];
+                }
+                $incidents[$key] = $incident;
+                continue;
+            }
+            if ($stillDown) {
+                $incidents[$key] = $incident; // issue open (or checked recently), service still DOWN: nothing to do
                 continue;
             }
             if ($deadline - microtime(true) < self::SECONDS_PER_CALL) {
@@ -131,6 +154,87 @@ class IncidentReporter
         $this->files->write('paperclip', 'incidents', $incidents);
 
         return ['paperclip' => $count];
+    }
+
+    /** Null when the issue state was checked less than LOOKUP_INTERVAL ago. */
+    private function dueLookup(array $incident, int $now): ?bool
+    {
+        return $now - (int) ($incident['issue_status_checked_at'] ?? 0) >= self::LOOKUP_INTERVAL ? true : null;
+    }
+
+    /**
+     * Service still DOWN, issue known: ask Paperclip for its state. Open = silence. Closed = one comment per closure
+     * (or a new issue, tagged with previous_issue, when Paperclip refuses comments on a closed issue).
+     *
+     * @param array<string, mixed> $incident
+     * @param array<string, mixed> $state
+     * @param array<string, array<string, mixed>> $clients
+     * @param array{base_url: string, key: string, company_id: string, agent_id: string} $settings
+     * @param array<string, int> $count
+     * @return array<string, mixed>
+     */
+    private function followIssue(array $incident, string $key, array $state, array $clients, array $settings, int $now, array &$count): array
+    {
+        $issue = $this->paperclip->getIssue($settings['base_url'], $settings['key'], $incident['issue_id']);
+        $incident['issue_status'] = $issue['status'];
+        $incident['issue_status_checked_at'] = $now;
+        $incident['last_lookup_error'] = null;
+
+        if (!in_array($issue['status'], self::CLOSED_STATUSES, true)) {
+            unset($incident['closed_commented_at']); // open again (or never closed): silence, ready for the next closure
+            return $incident;
+        }
+        if (isset($incident['closed_commented_at'])) {
+            return $incident; // this closure was already reported
+        }
+
+        $round = (int) ($incident['still_down_comments'] ?? 0) + 1;
+        try {
+            $this->paperclip->comment(
+                $settings['base_url'], $settings['key'], $incident['issue_id'],
+                $this->stillDownComment($incident, $state, $issue['status']),
+                self::uuid('c3po-still-down:' . $key . '@' . $incident['opened_at'] . '#' . $round),
+            );
+            $incident['still_down_comments'] = $round;
+            $incident['closed_commented_at'] = $now;
+            ++$count['commented'];
+            $this->record($incident, null);
+        } catch (PaperclipException $e) {
+            if (!in_array($e->status, [409, 422], true)) {
+                throw $e; // transient or credential problem: retried on the next lookup
+            }
+            // Paperclip refuses comments on a closed issue: open a new one and keep the link to the old.
+            $new = $this->paperclip->createIssue(
+                $settings['base_url'], $settings['key'], $settings['company_id'], $settings['agent_id'],
+                $this->title($incident, $state, $clients),
+                $this->description($incident, $state, $clients) . "\n\nIssue anterior (fechada): " . ($incident['issue_identifier'] ?? $incident['issue_id']),
+                'c3po-incident-' . hash('sha256', $key . '@' . $incident['opened_at'] . '#' . $round),
+            );
+            $incident['previous_issue'] = $incident['issue_identifier'] ?? $incident['issue_id'];
+            $incident['issue_id'] = $new['id'];
+            $incident['issue_identifier'] = $new['identifier'];
+            $incident['issue_status'] = 'todo';
+            $incident['still_down_comments'] = $round;
+            unset($incident['closed_commented_at']);
+            ++$count['created'];
+            $this->record($incident, null);
+        }
+
+        return $incident;
+    }
+
+    /** @param array<string, mixed> $incident @param array<string, mixed> $state */
+    private function stillDownComment(array $incident, array $state, string $status): string
+    {
+        $error = $state['last_result']['error'] ?? null;
+
+        return sprintf(
+            'O C3PO verificou que esta issue está **%s**, mas o serviço **continua fora do ar** (desde %s, %s).%s Reabra a issue ou trate a causa.',
+            $status,
+            self::when((int) $incident['opened_at']),
+            self::duration(max(0, time() - (int) $incident['opened_at'])),
+            $error ? ' Último erro: ' . $error . '.' : '',
+        );
     }
 
     /** Open incidents (for the admin): keyed by "client/id". */
