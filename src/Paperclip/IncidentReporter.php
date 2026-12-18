@@ -28,6 +28,8 @@ class IncidentReporter
     public const CLOSED_STATUSES = ['done', 'cancelled', 'archived'];
     /** The issue state is looked up at most this often per incident. */
     public const LOOKUP_INTERVAL = 300;
+    /** A grouped drop that lasts this long is no longer "part of the oscillation": it gets its own issue. */
+    public const GROUPED_MAX_DOWN = 600;
 
     public function __construct(
         private readonly EntityManagerInterface $em,
@@ -36,6 +38,7 @@ class IncidentReporter
         private readonly StateStore $states,
         private readonly JsonFileStore $files,
         private readonly ?GithubIssueClient $github = null,
+        private readonly ?FlapTracker $flaps = null,
         #[Autowire(env: 'MONITOR_NAME')]
         private readonly string $monitorName = 'monitor',
     ) {
@@ -72,6 +75,13 @@ class IncidentReporter
                     'attempts' => 0,
                     'last_error' => null,
                 ];
+                // Oscillation (api-monitor#13): the Nth drop in the window is the "unstable" incident, the next ones join it.
+                $flap = $this->flaps?->drop($key, $now);
+                if ('unstable' === ($flap['state'] ?? null)) {
+                    $incidents[$key]['unstable'] = $flap['count'];
+                } elseif ('grouped' === ($flap['state'] ?? null)) {
+                    $incidents[$key]['grouped'] = true;
+                }
             } elseif (StateStore::DOWN === $t['from'] && StateStore::DOWN !== $t['to'] && isset($incidents[$key])) {
                 $incidents[$key]['recovered_at'] ??= $now;
             }
@@ -85,6 +95,19 @@ class IncidentReporter
             // Service gone from the sources or no longer DOWN without a transition seen here: the incident is over.
             if (null === $incident['recovered_at'] && StateStore::DOWN !== ($state['status'] ?? null)) {
                 $incident['recovered_at'] = $now;
+            }
+
+            // Drop grouped into an unstable incident: silent, gone on recovery (or its own issue if it lasts).
+            if (!empty($incident['grouped'])) {
+                if (null !== $incident['recovered_at']) {
+                    unset($incidents[$key]);
+                    continue;
+                }
+                if ($now - (int) $incident['opened_at'] < self::GROUPED_MAX_DOWN) {
+                    $incidents[$key] = $incident;
+                    continue;
+                }
+                unset($incident['grouped']);
             }
 
             // Orchestrator down (or an incident already escalated on GitHub): the independent channel, not Paperclip.
@@ -106,10 +129,7 @@ class IncidentReporter
                 continue;
             }
 
-            if (null !== $incident['recovered_at'] && null === $incident['issue_id']) {
-                unset($incidents[$key]); // never reached Paperclip: nothing to close
-                continue;
-            }
+            // A short incident (back before the issue existed) is still registered, with its duration, after the fact.
             $stillDown = null === $incident['recovered_at'] && null !== $incident['issue_id'];
             if ($stillDown && null !== ($lookup = $this->dueLookup($incident, $now))) {
                 // Still DOWN with an issue: the real state of the issue decides (open = silence, closed = comment).
@@ -195,9 +215,7 @@ class IncidentReporter
     {
         try {
             if (!isset($incident['github_issue'])) {
-                if (null !== $incident['recovered_at']) {
-                    return null; // recovered before any issue existed
-                }
+                // Recovered before any issue existed: the short incident is registered now, the next run comments the duration.
                 $body = "> Canal independente do orquestrador (api-monitor#13): issue aberta pelo C3PO porque o Paperclip está fora ou recusou o aviso.\n\n" . $this->description($incident, $state, $clients);
                 $incident['github_issue'] = $this->github->createIssue($this->title($incident, $state, $clients), $body);
                 $incident['last_error'] = null;
@@ -366,6 +384,10 @@ class IncidentReporter
         $name = $state['target']['name'] ?? $incident['id'];
         $company = $clients[$incident['client']]['name'] ?? $incident['client'];
 
+        if (isset($incident['unstable'])) {
+            return mb_substr(sprintf('[C3PO] Instável: %s (%s) — %d quedas em %d min', $name, $company, $incident['unstable'], max(1, intdiv($this->flaps?->window() ?? 1800, 60))), 0, 200);
+        }
+
         return mb_substr(sprintf('[C3PO] Fora do ar: %s (%s)', $name, $company), 0, 200);
     }
 
@@ -385,7 +407,9 @@ class IncidentReporter
         $minutes = max(1, (int) ceil(((int) ($target['min_interval'] ?? 60)) / 60));
 
         $lines = [
-            'O C3PO detectou que este serviço está **fora do ar**. Investigue a causa e corrija.',
+            isset($incident['unstable'])
+                ? sprintf('O C3PO detectou que este serviço está **instável**: %d quedas em %d min. As próximas quedas desta oscilação ficam agrupadas aqui, sem novas issues. Investigue a causa e corrija.', $incident['unstable'], max(1, intdiv($this->flaps?->window() ?? 1800, 60)))
+                : 'O C3PO detectou que este serviço está **fora do ar**. Investigue a causa e corrija.',
             '',
             '- **Serviço:** ' . ($target['name'] ?? $incident['id']),
             '- **URL:** ' . SafeText::url((string) ($target['url'] ?? '')),
