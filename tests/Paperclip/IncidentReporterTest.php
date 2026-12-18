@@ -119,6 +119,49 @@ final class IncidentReporterTest extends TestCase
         self::assertSame([], $reporter->incidents());
     }
 
+    public function testRecoveryDeliversTheFullReportWithTheOutageEvidence(): void
+    {
+        $reporter = $this->reporter([new Response(201, [], '{}')], $this->incident(), 'up');
+        $this->history([
+            ['at' => time() - 60, 'ok' => true, 'response_ms' => 120],
+            ['at' => time() - 120, 'ok' => false, 'error' => 'HTTP 502', 'http_status' => 502],
+            ['at' => time() - 1800, 'ok' => false, 'error' => 'connection timeout'],
+        ]);
+        $reporter([], ['acme' => ['name' => 'Acme']], microtime(true) + 60);
+
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true)['body'];
+        self::assertStringContainsString('Relatório pós-recuperação', $body);
+        self::assertStringContainsString('Checks no período:** 3, dos quais 2 falharam', $body);
+        self::assertStringContainsString('HTTP 502 ×1', $body);
+        self::assertStringContainsString('Timeouts:** 1', $body);
+        self::assertStringContainsString('Paperclip · issue FTC-1', $body);
+        self::assertStringContainsString('Site (Acme)', $body);
+    }
+
+    public function testIncidentIsNotClosedUntilTheReportIsDelivered(): void
+    {
+        $reporter = $this->reporter([new Response(503), new Response(201, [], '{}')], $this->incident(), 'up');
+        $out = $reporter([], [], microtime(true) + 60);
+
+        self::assertSame(1, $out['paperclip']['failed']);
+        self::assertArrayHasKey('acme/site', $reporter->incidents()); // report owed: incident stays open
+
+        $out = $reporter([], [], microtime(true) + 60);
+        self::assertSame(1, $out['paperclip']['commented']);
+        self::assertSame([], $reporter->incidents());
+        $body = json_decode((string) $this->history[1]['request']->getBody(), true)['body'];
+        self::assertStringContainsString('Falhas de envio do aviso:** 1 tentativa(s) falha(s)', $body);
+    }
+
+    /** @param list<array<string, mixed>> $entries service history, newest first */
+    private function history(array $entries): void
+    {
+        $files = new JsonFileStore($this->dir);
+        $state = $files->read('state', 'acme');
+        $state['site']['history'] = $entries;
+        $files->write('state', 'acme', $state);
+    }
+
     private function issue(string $status): Response
     {
         return new Response(200, [], json_encode(['id' => 'iss-1', 'status' => $status]));
