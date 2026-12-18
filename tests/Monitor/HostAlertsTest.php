@@ -95,6 +95,29 @@ final class HostAlertsTest extends TestCase
         ));
     }
 
+    public function testDiskWarnsAt85AndOpensOneSysadminIssueAt90ThenCommentsOnReturn(): void
+    {
+        [$host] = $this->build([new Response(201, [], '{"number":77}'), new Response(201, [], '{}')], true);
+
+        $this->metrics(['disk' => ['used_percent' => 86]]);
+        $out = $host([], $this->clients(), microtime(true) + 60);
+        self::assertSame(1, $out['host']['opened']);
+        self::assertSame(0, $out['host']['issues'], '85%: warning, no issue');
+        self::assertCount(0, $this->history);
+
+        $this->metrics(['disk' => ['used_percent' => 91]]);
+        $host([], $this->clients(), microtime(true) + 60);
+        $host([], $this->clients(), microtime(true) + 60); // still critical: no second issue
+        self::assertCount(1, $this->history);
+        $sent = json_decode((string) $this->history[0]['request']->getBody(), true);
+        self::assertSame(['agent:sysadmin'], $sent['labels']);
+        self::assertStringContainsString('disco usado', mb_strtolower($sent['title']));
+
+        $this->metrics(['disk' => ['used_percent' => 40]]);
+        $host([], $this->clients(), microtime(true) + 60);
+        self::assertSame('POST /repos/acme/ops/issues/77/comments', $this->history[1]['request']->getMethod() . ' ' . $this->history[1]['request']->getUri()->getPath());
+    }
+
     public function testWarningOnlyAndDownServicesDoNotOpenIssuesOrAlert(): void
     {
         [$host, $dispatch] = $this->build([new Response(201, [], '{"number":1}')], true);
