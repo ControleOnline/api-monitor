@@ -52,7 +52,9 @@ class IncidentReporter
     public function __invoke(array $transitions, array $clients, float $deadline): array
     {
         $incidents = $this->files->read('paperclip', 'incidents');
-        if (!$transitions && !$incidents) {
+        $now = time();
+        $owed = $this->flaps?->finished($now) ?? [];
+        if (!$transitions && !$incidents && !$owed) {
             return ['paperclip' => ['open' => 0]];
         }
         $settings = $this->settings();
@@ -61,7 +63,7 @@ class IncidentReporter
             return ['paperclip' => ['configured' => false]]; // nothing is tracked until the connection is ready
         }
 
-        $now = time();
+        $reports = $this->reportOscillations($owed, $settings, $deadline);
         foreach ($transitions as $t) {
             $key = $t['client'] . '/' . $t['id'];
             if (StateStore::DOWN === $t['to'] && !isset($incidents[$key])) {
@@ -87,7 +89,7 @@ class IncidentReporter
             }
         }
 
-        $count = ['created' => 0, 'commented' => 0, 'failed' => 0, 'open' => 0, 'github' => 0];
+        $count = ['created' => 0, 'commented' => 0, 'failed' => 0, 'open' => 0, 'github' => 0, 'reports' => $reports];
         $states = [];
         foreach ($incidents as $key => $incident) {
             $states[$incident['client']] ??= $this->states->forClient($incident['client']);
@@ -100,6 +102,8 @@ class IncidentReporter
             // Drop grouped into an unstable incident: silent, gone on recovery (or its own issue if it lasts).
             if (!empty($incident['grouped'])) {
                 if (null !== $incident['recovered_at']) {
+                    // not silent in the end: the closing report of the oscillation counts it
+                    $this->flaps?->addGrouped($key, (int) $incident['opened_at'], (int) $incident['recovered_at']);
                     unset($incidents[$key]);
                     continue;
                 }
@@ -168,6 +172,9 @@ class IncidentReporter
                     $incident['issue_identifier'] = $issue['identifier'];
                     $incident['last_error'] = null;
                     ++$count['created'];
+                    if (isset($incident['unstable'])) {
+                        $this->flaps?->attach($key, 'paperclip', (string) $issue['id'], (int) $incident['opened_at']);
+                    }
                     $this->record($incident, null);
                 } else {
                     $this->paperclip->comment(
@@ -218,6 +225,9 @@ class IncidentReporter
                 // Recovered before any issue existed: the short incident is registered now, the next run comments the duration.
                 $body = "> Canal independente do orquestrador (api-monitor#13): issue aberta pelo C3PO porque o Paperclip está fora ou recusou o aviso.\n\n" . $this->description($incident, $state, $clients);
                 $incident['github_issue'] = $this->github->createIssue($this->title($incident, $state, $clients), $body);
+                if (isset($incident['unstable'])) {
+                    $this->flaps?->attach($key, 'github', (string) $incident['github_issue'], (int) $incident['opened_at']);
+                }
                 $incident['last_error'] = null;
                 ++$count['github'];
                 $this->recordGithub($incident, null);
@@ -332,6 +342,49 @@ class IncidentReporter
             self::duration(max(0, time() - (int) $incident['opened_at'])),
             $error ? ' Último erro: ' . $error . '.' : '',
         );
+    }
+
+    /**
+     * Closing report of the oscillations that ended (agents-mcp#394): the grouped drops were silent while it lasted, so
+     * the unstable issue gets one comment with start, end, duration and the number of grouped drops. A failure keeps the
+     * report owed for the next run.
+     *
+     * @param array<string, array{channel: string, ref: string, since: int, grouped: list<array{int, int}>, last: int}> $owed
+     * @param array{base_url: string, key: string, company_id: string, agent_id: string}|null $settings
+     */
+    private function reportOscillations(array $owed, ?array $settings, float $deadline): int
+    {
+        $sent = 0;
+        foreach ($owed as $key => $o) {
+            if ($deadline - microtime(true) < self::SECONDS_PER_CALL) {
+                break;
+            }
+            $down = array_sum(array_map(static fn (array $g) => max(0, $g[1] - $g[0]), $o['grouped']));
+            $end = max([$o['last'], ...array_map(static fn (array $g) => $g[1], $o['grouped'])]);
+            $text = sprintf(
+                "Relatório pós-recuperação da oscilação: o serviço **parou de oscilar**.\n\n- **Início:** %s\n- **Última queda/volta:** %s\n- **Duração da oscilação:** %s\n- **Quedas agrupadas depois da primeira:** %d (%s fora do ar somadas)",
+                self::when($o['since']),
+                self::when($end),
+                self::duration(max(0, $end - $o['since'])),
+                count($o['grouped']),
+                self::duration($down),
+            );
+            try {
+                if ('github' === $o['channel']) {
+                    $this->github?->comment((int) $o['ref'], $text);
+                } elseif (null !== $settings) {
+                    $this->paperclip->comment($settings['base_url'], $settings['key'], $o['ref'], $text, self::uuid('c3po-flap-report:' . $key . '@' . $o['since']));
+                } else {
+                    continue;
+                }
+                $this->flaps?->forget($key);
+                ++$sent;
+            } catch (PaperclipException|GithubIssueException) {
+                // owed until the next run
+            }
+        }
+
+        return $sent;
     }
 
     /** Open incidents (for the admin): keyed by "client/id". */
