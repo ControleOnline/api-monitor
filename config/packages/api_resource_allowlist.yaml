@@ -1,0 +1,25 @@
+# Allowlist of API Platform resources exposed in the entrypoint (api-monitor#20), used by the panel
+# (app-monitor: login, people/company, themes, translations, menus, config, files) and /mcp.
+# Everything else shipped by the kept packages is hidden from the API; entities and tables stay.
+# To expose another resource, add its class here and in the wiki.
+parameters:
+    app.api_resource_allowlist:
+        - ControleOnline\Entity\User
+        - ControleOnline\Entity\People
+        - ControleOnline\Entity\PeopleLink
+        - ControleOnline\Entity\PeopleDomain
+        - ControleOnline\Entity\PeopleMedia
+        - ControleOnline\Entity\Email
+        - ControleOnline\Entity\Phone
+        - ControleOnline\Entity\Theme
+        - ControleOnline\Entity\Translate
+        - ControleOnline\Entity\TranslateOverview
+        - ControleOnline\Entity\Language
+        - ControleOnline\Entity\Config
+        - ControleOnline\Entity\Menu
+        - ControleOnline\Entity\Module
+        - ControleOnline\Entity\Routes
+        - ControleOnline\Entity\File
+        - ControleOnline\Entity\Status
+        - ControleOnline\Entity\PasswordRecovery
+        - ControleOnline\Entity\RecoveryAccess
