@@ -127,6 +127,7 @@ services:
     App\Monitor\RunCycle:
         calls:
             - afterChecks: ['@App\Monitor\LatencyAlerts'] # raises into the queue, so it runs before the dispatcher
+            - afterChecks: ['@App\Monitor\HostAlerts']
             - afterChecks: ['@App\Alert\AlertDispatcher']
             - afterChecks: ['@App\Paperclip\IncidentReporter']
             - afterChecks: ['@App\Paperclip\Errors500Reporter']
