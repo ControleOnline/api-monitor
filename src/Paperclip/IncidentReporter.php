@@ -345,7 +345,7 @@ class IncidentReporter
     }
 
     /**
-     * Closing report of the oscillations that ended (agents-mcp#394): the grouped drops were silent while it lasted, so
+     * Closing report of the oscillations that ended (agents-brain-community#394): the grouped drops were silent while it lasted, so
      * the unstable issue gets one comment with start, end, duration and the number of grouped drops. A failure keeps the
      * report owed for the next run.
      *

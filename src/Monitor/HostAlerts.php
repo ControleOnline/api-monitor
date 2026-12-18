@@ -15,7 +15,7 @@ use App\Paperclip\GithubIssueException;
  */
 final class HostAlerts
 {
-    /** Warnings that become alerts (disk: 85% warning, 90% critical, agents-mcp#394); the rest (I/O wait, logs, stale data) stay in the panel. */
+    /** Warnings that become alerts (disk: 85% warning, 90% critical, agents-brain-community#394); the rest (I/O wait, logs, stale data) stay in the panel. */
     public const METRICS = ['cpu_load_percent', 'memory_used_percent', 'swap_used_percent', 'disk_used_percent'];
 
     public function __construct(

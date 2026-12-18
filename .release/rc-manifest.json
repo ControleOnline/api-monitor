@@ -6,7 +6,7 @@
   "tasks": [
     20
   ],
-  "taskRepository": "ControleOnline/agents-mcp",
+  "taskRepository": "ControleOnline/agents-brain-community",
   "frozen": true,
   "repositories": {
     "ControleOnline/api-monitor": "562867b3d6be1ce3ff1f04b389a2780104956e88"
