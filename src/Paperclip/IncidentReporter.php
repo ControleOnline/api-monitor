@@ -18,7 +18,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * A Paperclip failure is recorded on the incident and retried on the next run; the idempotency key of the
  * issue and the request id of the comment keep a retry from duplicating anything.
  */
-final class IncidentReporter
+class IncidentReporter
 {
     public const SECONDS_PER_CALL = 6;
     private const TIMEZONE = 'America/Sao_Paulo';
@@ -140,7 +140,7 @@ final class IncidentReporter
     }
 
     /** @return array{base_url: string, key: string, company_id: string, agent_id: string}|null */
-    private function settings(): ?array
+    public function settings(): ?array
     {
         try {
             $settings = $this->em->getRepository(PaperclipSettings::class)->findOneBy([]);
