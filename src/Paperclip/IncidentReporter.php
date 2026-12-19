@@ -73,6 +73,7 @@ class IncidentReporter
                     'opened_at' => (int) ($t['state']['since'] ?? $now),
                     'issue_id' => null,
                     'issue_identifier' => null,
+                    'notified_at' => null,
                     'recovered_at' => null,
                     'attempts' => 0,
                     'last_error' => null,
@@ -172,6 +173,8 @@ class IncidentReporter
                     );
                     $incident['issue_id'] = $issue['id'];
                     $incident['issue_identifier'] = $issue['identifier'];
+                    // Read by GET /monitor/status/public (api-monitor#12): proves the incident became a task.
+                    $incident['notified_at'] = time();
                     $incident['last_error'] = null;
                     ++$count['created'];
                     if (isset($incident['unstable'])) {
@@ -322,6 +325,7 @@ class IncidentReporter
             $incident['previous_issue'] = $incident['issue_identifier'] ?? $incident['issue_id'];
             $incident['issue_id'] = $new['id'];
             $incident['issue_identifier'] = $new['identifier'];
+            $incident['notified_at'] = time();
             $incident['issue_status'] = 'todo';
             $incident['still_down_comments'] = $round;
             unset($incident['closed_commented_at']);
