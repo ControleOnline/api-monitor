@@ -41,6 +41,8 @@ class IncidentReporter
         private readonly ?FlapTracker $flaps = null,
         #[Autowire(env: 'MONITOR_NAME')]
         private readonly string $monitorName = 'monitor',
+        #[Autowire(env: 'int:MONITOR_INCIDENT_ESCALATE_SECONDS')]
+        private readonly int $escalateSeconds = 1800,
     ) {
     }
 
@@ -90,7 +92,7 @@ class IncidentReporter
             }
         }
 
-        $count = ['created' => 0, 'commented' => 0, 'failed' => 0, 'open' => 0, 'github' => 0, 'reports' => $reports];
+        $count = ['created' => 0, 'commented' => 0, 'escalated' => 0, 'closed' => 0, 'failed' => 0, 'open' => 0, 'github' => 0, 'reports' => $reports];
         $states = [];
         foreach ($incidents as $key => $incident) {
             $states[$incident['client']] ??= $this->states->forClient($incident['client']);
@@ -138,6 +140,27 @@ class IncidentReporter
 
             // A short incident (back before the issue existed) is still registered, with its duration, after the fact.
             $stillDown = null === $incident['recovered_at'] && null !== $incident['issue_id'];
+            if ($stillDown && empty($incident['escalated_at']) && $this->escalateSeconds > 0
+                && $now - (int) $incident['opened_at'] >= $this->escalateSeconds
+                && $deadline - microtime(true) >= self::SECONDS_PER_CALL) {
+                // Deadline passed without resolution: escalate once on the SysAdmin
+                // issue (deduplicated by request id), never spam (api-monitor#59).
+                try {
+                    $this->paperclip->comment(
+                        $settings['base_url'], $settings['key'], $incident['issue_id'],
+                        $this->escalationComment($incident),
+                        self::uuid('c3po-escalation:' . $key . '@' . $incident['opened_at']),
+                    );
+                    $incident['escalated_at'] = $now;
+                    ++$count['escalated'];
+                    $this->record($incident, null);
+                } catch (PaperclipException $e) {
+                    $incident['last_error'] = $e->getMessage();
+                    ++$count['failed'];
+                }
+                $incidents[$key] = $incident;
+                continue;
+            }
             if ($stillDown && null !== ($lookup = $this->dueLookup($incident, $now))) {
                 // Still DOWN with an issue: the real state of the issue decides (open = silence, closed = comment).
                 if ($deadline - microtime(true) < self::SECONDS_PER_CALL) {
@@ -188,6 +211,12 @@ class IncidentReporter
                         self::uuid('c3po-recovery:' . $key . '@' . $incident['opened_at']),
                     );
                     ++$count['commented'];
+                    try {
+                        $this->paperclip->closeIssue($settings['base_url'], $settings['key'], $incident['issue_id']);
+                        ++$count['closed'];
+                    } catch (PaperclipException $e) {
+                        $incident['last_error'] = 'Fechamento recusado: ' . $e->getMessage();
+                    }
                     $this->record($incident, null);
                     unset($incidents[$key]);
                     continue;
@@ -447,7 +476,9 @@ class IncidentReporter
             return mb_substr(sprintf('[C3PO] Instável: %s (%s) — %d quedas em %d min', $name, $company, $incident['unstable'], max(1, intdiv($this->flaps?->window() ?? 1800, 60))), 0, 200);
         }
 
-        return mb_substr(sprintf('[C3PO] Fora do ar: %s (%s)', $name, $company), 0, 200);
+        $prefix = 'webhook' === ($state['target']['type'] ?? null) ? '[C3PO] Webhook sem recebimento' : '[C3PO] Fora do ar';
+
+        return mb_substr(sprintf('%s: %s (%s)', $prefix, $name, $company), 0, 200);
     }
 
     /**
@@ -468,7 +499,9 @@ class IncidentReporter
         $lines = [
             isset($incident['unstable'])
                 ? sprintf('O C3PO detectou que este serviço está **instável**: %d quedas em %d min. As próximas quedas desta oscilação ficam agrupadas aqui, sem novas issues. Investigue a causa e corrija.', $incident['unstable'], max(1, intdiv($this->flaps?->window() ?? 1800, 60)))
-                : 'O C3PO detectou que este serviço está **fora do ar**. Investigue a causa e corrija.',
+                : ('webhook' === ($target['type'] ?? null)
+                    ? 'O C3PO detectou **ausência de recebimento neste webhook** além do limiar configurado. SysAdmin: investigue a causa (endpoint, autenticação/token, fila/cron/consumer, registro do webhook no marketplace) e corrija. O Luiz só deve ser acionado se houver bloqueador humano exato ou decisão dele.'
+                    : 'O C3PO detectou que este serviço está **fora do ar**. SysAdmin: investigue a causa e corrija. O Luiz só deve ser acionado se houver bloqueador humano exato ou decisão dele.'),
             '',
             '- **Serviço:** ' . ($target['name'] ?? $incident['id']),
             '- **URL:** ' . SafeText::url((string) ($target['url'] ?? '')),
@@ -481,6 +514,13 @@ class IncidentReporter
         if (isset($result['response_ms'])) {
             $lines[] = '- **Tempo de resposta:** ' . $result['response_ms'] . ' ms';
         }
+        if (isset($target['webhook_max_age_seconds'])) {
+            $lines[] = '- **Limiar de ausência:** ' . $target['webhook_max_age_seconds'] . ' s sem recebimento';
+        }
+        if (!empty($state['metrics']['last_received_at'])) {
+            $lines[] = '- **Último recebimento:** ' . $state['metrics']['last_received_at'];
+        }
+        $lines[] = '- **Prazo de escalação:** se não resolver em ' . self::duration(max(0, $this->escalateSeconds)) . ', o C3PO escala nesta issue.';
         $lines[] = '- **Incidente:** ' . $incident['client'] . '/' . $incident['id'];
         $lines[] = '';
         if (!empty($state['metrics'])) {
@@ -505,6 +545,16 @@ class IncidentReporter
      * @param array<string, mixed> $state
      * @param array<string, array<string, mixed>> $clients
      */
+    private function escalationComment(array $incident): string
+    {
+        return sprintf(
+            "**Escalação do C3PO:** o incidente continua aberto há %s (desde %s), além do prazo de %s. SysAdmin: priorize a correção; se houver bloqueador humano, registre aqui o passo exato para o Luiz destravar.",
+            self::duration(max(0, time() - (int) $incident['opened_at'])),
+            self::when((int) $incident['opened_at']),
+            self::duration(max(0, $this->escalateSeconds)),
+        );
+    }
+
     private function recoveryComment(array $incident, array $state, array $clients, string $channel): string
     {
         return RecoveryReport::render($incident, $state, (string) ($clients[$incident['client']]['name'] ?? $incident['client']), $channel);
