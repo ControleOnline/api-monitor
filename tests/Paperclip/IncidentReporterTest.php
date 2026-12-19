@@ -111,17 +111,20 @@ final class IncidentReporterTest extends TestCase
 
     public function testRecoveryStillCommentsOnTheCurrentIssueWithoutLookup(): void
     {
-        $reporter = $this->reporter([new Response(201, [], '{}')], $this->incident(), 'up');
+        $reporter = $this->reporter([new Response(201, [], '{}'), new Response(200, [], '{}')], $this->incident(), 'up');
         $out = $reporter([], [], microtime(true) + 60);
 
-        self::assertSame(['POST /api/issues/iss-1/comments'], $this->calls());
+        self::assertSame(['POST /api/issues/iss-1/comments', 'PATCH /api/issues/iss-1'], $this->calls());
+        self::assertSame(1, $out['paperclip']['closed']);
         self::assertSame(1, $out['paperclip']['commented']);
         self::assertSame([], $reporter->incidents());
     }
 
     public function testRecoveryDeliversTheFullReportWithTheOutageEvidence(): void
     {
-        $reporter = $this->reporter([new Response(201, [], '{}')], $this->incident(), 'up');
+        $incident = $this->incident();
+        $incident['opened_at'] = time() - 3600;
+        $reporter = $this->reporter([new Response(201, [], '{}'), new Response(200, [], '{}')], $incident, 'up');
         $this->history([
             ['at' => time() - 60, 'ok' => true, 'response_ms' => 120],
             ['at' => time() - 120, 'ok' => false, 'error' => 'HTTP 502', 'http_status' => 502],
@@ -140,7 +143,7 @@ final class IncidentReporterTest extends TestCase
 
     public function testIncidentIsNotClosedUntilTheReportIsDelivered(): void
     {
-        $reporter = $this->reporter([new Response(503), new Response(201, [], '{}')], $this->incident(), 'up');
+        $reporter = $this->reporter([new Response(503), new Response(201, [], '{}'), new Response(200, [], '{}')], $this->incident(), 'up');
         $out = $reporter([], [], microtime(true) + 60);
 
         self::assertSame(1, $out['paperclip']['failed']);
@@ -151,6 +154,27 @@ final class IncidentReporterTest extends TestCase
         self::assertSame([], $reporter->incidents());
         $body = json_decode((string) $this->history[1]['request']->getBody(), true)['body'];
         self::assertStringContainsString('Falhas de envio do aviso:** 1 tentativa(s) falha(s)', $body);
+    }
+
+    public function testEscalationOnceAfterDeadlineAndRecoveryCloses(): void
+    {
+        $incident = $this->incident();
+        $incident['opened_at'] = time() - 7200;
+        $reporter = $this->reporter([
+            new Response(201, [], '{}'), // escalation comment
+            new Response(201, [], '{}'), // recovery report
+            new Response(200, [], '{}'), // close PATCH
+        ], $incident);
+        $out = $reporter([], ['acme' => ['name' => 'Acme']], microtime(true) + 60);
+        self::assertSame(1, $out['paperclip']['escalated']);
+        self::assertSame(['POST /api/issues/iss-1/comments'], $this->calls());
+        $body = json_decode((string) $this->history[0]['request']->getBody(), true);
+        self::assertStringContainsString('Escalação do C3PO', $body['body']);
+
+        // Still DOWN next round: no second escalation (no spam), issue lookup only.
+        $out = $reporter([], ['acme' => ['name' => 'Acme']], microtime(true) + 60);
+        self::assertSame(0, $out['paperclip']['escalated']);
+        self::assertCount(1, array_filter($this->calls(), static fn ($c) => str_starts_with($c, 'POST')));
     }
 
     /** @param list<array<string, mixed>> $entries service history, newest first */
@@ -208,6 +232,6 @@ final class IncidentReporterTest extends TestCase
 
     private function incident(): array
     {
-        return ['client' => 'acme', 'id' => 'site', 'opened_at' => time() - 3600, 'issue_id' => 'iss-1', 'issue_identifier' => 'FTC-1', 'recovered_at' => null, 'attempts' => 0, 'last_error' => null];
+        return ['client' => 'acme', 'id' => 'site', 'opened_at' => time() - 600, 'issue_id' => 'iss-1', 'issue_identifier' => 'FTC-1', 'recovered_at' => null, 'attempts' => 0, 'last_error' => null];
     }
 }
