@@ -10,6 +10,7 @@ use App\Alert\CircuitBreaker;
 use App\Alert\ConditionAlerts;
 use App\Monitor\HealthWarnings;
 use App\Monitor\HostAlerts;
+use App\Monitor\LocalHostMetrics;
 use App\Monitor\StateStore;
 use App\Monitor\Storage\JsonFileStore;
 use App\Paperclip\GithubIssueClient;
@@ -142,6 +143,43 @@ final class HostAlertsTest extends TestCase
         self::assertSame(0, $host([], $clients, microtime(true) + 60)['host']['active']);
     }
 
+    public function testMonitorOwnHostDiskOpensIssueAtWarningEscalatesAndClearsOnlyBelow80(): void
+    {
+        $local = new class extends LocalHostMetrics {
+            public float $disk = 50;
+
+            public function __construct()
+            {
+            }
+
+            public function read(): array
+            {
+                return ['disk' => ['used_percent' => $this->disk, 'free_bytes' => 1], 'memory' => [], 'cpu' => []];
+            }
+        };
+        [$host] = $this->build([new Response(201, [], '{"number":90}'), new Response(201, [], '{}'), new Response(201, [], '{}')], true, $local);
+        $this->files->write('state', 'acme', []);
+        $calls = fn () => array_map(static fn ($h) => $h['request']->getMethod() . ' ' . $h['request']->getUri()->getPath(), $this->history);
+
+        $local->disk = 86;
+        $out = $host([], $this->clients(), microtime(true) + 60);
+        self::assertSame(1, $out['host']['issues'], 'own host: warning already opens the SysAdmin issue');
+        self::assertStringContainsString('em atenção', json_decode((string) $this->history[0]['request']->getBody(), true)['title']);
+
+        $local->disk = 92;
+        $host([], $this->clients(), microtime(true) + 60);
+        $host([], $this->clients(), microtime(true) + 60);
+        self::assertSame(['POST /repos/acme/ops/issues', 'POST /repos/acme/ops/issues/90/comments'], $calls(), 'escalation comments once on the same issue');
+
+        $local->disk = 82; // below 85 but above 80: hysteresis keeps it open
+        $host([], $this->clients(), microtime(true) + 60);
+        self::assertCount(2, $this->history);
+
+        $local->disk = 79;
+        $host([], $this->clients(), microtime(true) + 60);
+        self::assertSame('POST /repos/acme/ops/issues/90/comments', $calls()[2]);
+    }
+
     /** @param array<string, mixed> $metrics */
     private function metrics(array $metrics, string $status = 'up'): void
     {
@@ -165,7 +203,7 @@ final class HostAlertsTest extends TestCase
      * @param list<Response> $responses
      * @return array{0: HostAlerts, 1: AlertDispatcher}
      */
-    private function build(array $responses, bool $githubOn = false): array
+    private function build(array $responses, bool $githubOn = false, ?LocalHostMetrics $local = null): array
     {
         $subjects = &$this->subjects;
         $sender = new class($subjects) implements ChannelSender {
@@ -199,6 +237,6 @@ final class HostAlertsTest extends TestCase
         $stack->push(Middleware::history($this->history));
         $github = new GithubIssueClient($stack, $githubOn ? 'acme/ops' : '', $githubOn ? 'ghs_secret' : '');
 
-        return [new HostAlerts($states, new ConditionAlerts($dispatcher, $this->files), $this->files, $github), $dispatcher];
+        return [new HostAlerts($states, new ConditionAlerts($dispatcher, $this->files), $this->files, $github, $local), $dispatcher];
     }
 }

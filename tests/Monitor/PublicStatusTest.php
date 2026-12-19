@@ -2,8 +2,17 @@
 
 namespace App\Tests\Monitor;
 
+use App\Cache\StaleCache;
+use App\Client\ClientCatalog;
 use App\Monitor\PublicStatus;
+use App\Monitor\StateStore;
+use App\Monitor\Storage\JsonFileStore;
+use App\Paperclip\IncidentReporter;
+use Doctrine\DBAL\Connection;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Filesystem\Filesystem;
 
 final class PublicStatusTest extends TestCase
 {
@@ -74,5 +83,26 @@ final class PublicStatusTest extends TestCase
     public function testEmptyIsUnknown(): void
     {
         self::assertSame(['generated_at' => date(DATE_ATOM, self::NOW), 'status' => 'desconhecido', 'services' => []], PublicStatus::build([], [], self::NOW));
+    }
+
+    /** Regression (api-monitor#12): the disk cache write used bare constants and threw on the first uncached call. */
+    public function testGetWritesAndServesTheDiskCache(): void
+    {
+        $dir = sys_get_temp_dir() . '/pubstatus-' . bin2hex(random_bytes(4));
+        $files = new JsonFileStore($dir);
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchAllAssociative')->willThrowException(new \RuntimeException('offline'));
+        $incidents = $this->createStub(IncidentReporter::class);
+        $incidents->method('incidents')->willReturn([]);
+        $status = new PublicStatus(new StateStore($files), new ClientCatalog(new StaleCache(new ArrayAdapter(), new NullLogger()), $db), $incidents, $files);
+
+        try {
+            $first = $status->get(self::NOW);
+            self::assertSame(self::NOW, $files->read('public', 'status')['generated_ts']);
+            self::assertSame($first, $status->get(self::NOW + 30), 'served from the cache');
+            self::assertSame(date(DATE_ATOM, self::NOW + PublicStatus::CACHE_SECONDS), $status->get(self::NOW + PublicStatus::CACHE_SECONDS)['generated_at'], 'rebuilt after the TTL');
+        } finally {
+            (new Filesystem())->remove($dir);
+        }
     }
 }
