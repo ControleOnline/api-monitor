@@ -14,7 +14,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
  * Runs after the checks of /monitor/run (RunCycle::afterChecks). Each incident (service DOWN) gets one Paperclip
  * issue, status todo, assigned to the responsible agent of the settings screen. The issue id is kept in the
  * incident (var/monitor/paperclip/incidents.json), so no second issue is opened while the service stays DOWN.
- * When the service is back, the issue gets a comment with the outage duration and the incident is closed.
+ * When the service is back, the issue gets the post-recovery report (RecoveryReport) and only then the incident is closed.
  * A Paperclip failure is recorded on the incident and retried on the next run; the idempotency key of the
  * issue and the request id of the comment keep a retry from duplicating anything.
  */
@@ -73,6 +73,7 @@ class IncidentReporter
                     'opened_at' => (int) ($t['state']['since'] ?? $now),
                     'issue_id' => null,
                     'issue_identifier' => null,
+                    'notified_at' => null,
                     'recovered_at' => null,
                     'attempts' => 0,
                     'last_error' => null,
@@ -98,6 +99,8 @@ class IncidentReporter
             if (null === $incident['recovered_at'] && StateStore::DOWN !== ($state['status'] ?? null)) {
                 $incident['recovered_at'] = $now;
             }
+            // Evidence for the post-recovery report (agents-mcp#394): folded on every run, so nothing is lost.
+            $incident = RecoveryReport::observe($incident, $state ?? []);
 
             // Drop grouped into an unstable incident: silent, gone on recovery (or its own issue if it lasts).
             if (!empty($incident['grouped'])) {
@@ -170,6 +173,8 @@ class IncidentReporter
                     );
                     $incident['issue_id'] = $issue['id'];
                     $incident['issue_identifier'] = $issue['identifier'];
+                    // Read by GET /monitor/status/public (api-monitor#12): proves the incident became a task.
+                    $incident['notified_at'] = time();
                     $incident['last_error'] = null;
                     ++$count['created'];
                     if (isset($incident['unstable'])) {
@@ -179,7 +184,7 @@ class IncidentReporter
                 } else {
                     $this->paperclip->comment(
                         $settings['base_url'], $settings['key'], $incident['issue_id'],
-                        $this->recoveryComment($incident),
+                        $this->recoveryComment($incident, $state ?? [], $clients, 'Paperclip · issue ' . ($incident['issue_identifier'] ?? $incident['issue_id'])),
                         self::uuid('c3po-recovery:' . $key . '@' . $incident['opened_at']),
                     );
                     ++$count['commented'];
@@ -232,7 +237,7 @@ class IncidentReporter
                 ++$count['github'];
                 $this->recordGithub($incident, null);
             } elseif (null !== $incident['recovered_at']) {
-                $this->github->comment((int) $incident['github_issue'], $this->recoveryComment($incident));
+                $this->github->comment((int) $incident['github_issue'], $this->recoveryComment($incident, $state, $clients, 'GitHub · issue #' . $incident['github_issue']));
                 ++$count['commented'];
                 $this->recordGithub($incident, null);
 
@@ -320,6 +325,7 @@ class IncidentReporter
             $incident['previous_issue'] = $incident['issue_identifier'] ?? $incident['issue_id'];
             $incident['issue_id'] = $new['id'];
             $incident['issue_identifier'] = $new['identifier'];
+            $incident['notified_at'] = time();
             $incident['issue_status'] = 'todo';
             $incident['still_down_comments'] = $round;
             unset($incident['closed_commented_at']);
@@ -487,23 +493,21 @@ class IncidentReporter
             $lines[] = 'Sem dados do /health para este serviço.';
         }
         $lines[] = '';
-        $lines[] = 'Quando o serviço voltar, o C3PO comenta nesta issue com a duração da queda.';
+        $lines[] = 'Quando o serviço voltar, o C3PO comenta nesta issue com o relatório pós-recuperação do período fora do ar.';
 
         return implode("\n", $lines);
     }
 
-    /** @param array<string, mixed> $incident */
-    private function recoveryComment(array $incident): string
+    /**
+     * Post-recovery report delivered to the SysAdmin task (agents-mcp#394); the incident stays open until it is sent.
+     *
+     * @param array<string, mixed> $incident
+     * @param array<string, mixed> $state
+     * @param array<string, array<string, mixed>> $clients
+     */
+    private function recoveryComment(array $incident, array $state, array $clients, string $channel): string
     {
-        $from = (int) $incident['opened_at'];
-        $to = (int) $incident['recovered_at'];
-
-        return sprintf(
-            'O C3PO confirmou que o serviço **normalizou** em %s. Ficou fora do ar por %s (desde %s).',
-            self::when($to),
-            self::duration(max(0, $to - $from)),
-            self::when($from),
-        );
+        return RecoveryReport::render($incident, $state, (string) ($clients[$incident['client']]['name'] ?? $incident['client']), $channel);
     }
 
     public static function duration(int $seconds): string

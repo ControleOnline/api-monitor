@@ -17,12 +17,17 @@ final class HostAlerts
 {
     /** Warnings that become alerts (disk: 85% warning, 90% critical, agents-mcp#394); the rest (I/O wait, logs, stale data) stay in the panel. */
     public const METRICS = ['cpu_load_percent', 'memory_used_percent', 'swap_used_percent', 'disk_used_percent'];
+    /** Disk alert of the monitor's own host clears only below this (hysteresis, api-monitor#12). */
+    public const DISK_RECOVERY_PERCENT = 80;
+    /** Pseudo client of the monitor's own host in the alert keys. */
+    public const LOCAL_CLIENT = '_monitor';
 
     public function __construct(
         private readonly StateStore $states,
         private readonly ConditionAlerts $conditions,
         private readonly JsonFileStore $files,
         private readonly ?GithubIssueClient $github = null,
+        private readonly ?LocalHostMetrics $local = null,
     ) {
     }
 
@@ -47,6 +52,7 @@ final class HostAlerts
                 }
             }
         }
+        $active += $this->localHost();
         $r = $this->conditions->sync('host', $active, time());
         $issues = $this->escalate($r['cleared'], $active, $deadline);
 
@@ -64,17 +70,33 @@ final class HostAlerts
         }
         $opened = 0;
         $issues = $this->files->read('alerts', 'host-issues');
+        $levels = $this->files->read('alerts', 'host-issue-levels');
         foreach ($active as $key => $c) {
             // A critical condition without an issue gets one; a failure is retried on the next run.
-            if ('critical' !== $c['level'] || isset($issues[$key]) || $deadline - microtime(true) < \App\Paperclip\IncidentReporter::SECONDS_PER_CALL) {
+            // The monitor's own host has no company channel: a warning already opens the SysAdmin issue.
+            $local = self::LOCAL_CLIENT === $c['client'];
+            if ($deadline - microtime(true) < \App\Paperclip\IncidentReporter::SECONDS_PER_CALL) {
+                continue;
+            }
+            if ($local && isset($issues[$key]) && 'critical' === $c['level'] && 'critical' !== ($levels[$key] ?? null)) {
+                try {
+                    $this->github->comment((int) $issues[$key], "O C3PO escalou a condição para **crítico**: {$c['detail']}.");
+                    $levels[$key] = 'critical';
+                } catch (GithubIssueException) {
+                    // retried on the next run
+                }
+                continue;
+            }
+            if (('critical' !== $c['level'] && !$local) || isset($issues[$key])) {
                 continue;
             }
             try {
                 $name = $c['state']['target']['name'] ?? $c['id'];
                 $issues[$key] = $this->github->createIssue(
-                    sprintf('[C3PO] Host crítico: %s — %s', $name, $c['label']),
+                    sprintf('[C3PO] Host %s: %s — %s', 'critical' === $c['level'] ? 'crítico' : 'em atenção', $name, $c['label']),
                     "> Alerta de host do C3PO (api-monitor#13).\n\n- **Serviço:** {$name} ({$c['client']}/{$c['id']})\n- **Condição:** {$c['detail']}\n\nQuando voltar ao normal, o C3PO comenta aqui.",
                 );
+                $levels[$key] = $c['level'];
                 ++$opened;
             } catch (GithubIssueException) {
                 // retried on the next run
@@ -91,10 +113,49 @@ final class HostAlerts
                     // best effort: the issue stays open for the humans
                 }
             }
-            unset($issues[$key]); // a new occurrence opens a new issue
+            unset($issues[$key], $levels[$key]); // a new occurrence opens a new issue
         }
         $this->files->write('alerts', 'host-issues', $issues);
+        $this->files->write('alerts', 'host-issue-levels', array_intersect_key($levels, $issues));
 
         return $opened;
+    }
+
+    /**
+     * The host the monitor runs on (api-monitor#12): not a monitored service, so its own metrics are read here.
+     * Disk keeps a hysteresis: once alerted, the condition only clears below DISK_RECOVERY_PERCENT.
+     *
+     * @return array<string, array<string, mixed>>
+     */
+    private function localHost(): array
+    {
+        if (null === $this->local) {
+            return [];
+        }
+        $metrics = $this->local->read();
+        $previous = $this->files->read('alerts', 'local-host');
+        $active = [];
+        foreach (HealthWarnings::evaluate($metrics, null) as $w) {
+            if (in_array($w['metric'], self::METRICS, true)) {
+                $active[$w['metric']] = $w;
+            }
+        }
+        $disk = $metrics['disk']['used_percent'] ?? null;
+        if (!isset($active['disk_used_percent']) && isset($previous['disk_used_percent']) && (is_int($disk) || is_float($disk)) && $disk >= self::DISK_RECOVERY_PERCENT) {
+            $active['disk_used_percent'] = ['level' => 'warning', 'value' => $disk] + $previous['disk_used_percent'];
+        }
+        $this->files->write('alerts', 'local-host', $active);
+
+        $out = [];
+        foreach ($active as $metric => $w) {
+            $out[self::LOCAL_CLIENT . '/host/' . $metric] = [
+                'client' => self::LOCAL_CLIENT, 'id' => 'host', 'level' => $w['level'],
+                'state' => ['target' => ['name' => 'Host do monitor C3PO']],
+                'label' => 'host do monitor: ' . mb_strtolower($w['label']),
+                'detail' => sprintf('%s em %s%s no host do próprio monitor (limite %s: %s%s)', $w['label'], round($w['value'], 1), $w['unit'], 'critical' === $w['level'] ? 'crítico' : 'de atenção', $w['limit'], $w['unit']),
+            ];
+        }
+
+        return $out;
     }
 }

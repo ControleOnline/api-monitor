@@ -43,7 +43,7 @@ final class PublicStatus
             $states[(string) $slug] = $this->states->forClient((string) $slug);
         }
         $body = self::build($states, $this->incidents->incidents(), $now);
-        $this->files->write('public', 'status', [generated_ts => $now, body => $body]);
+        $this->files->write('public', 'status', ['generated_ts' => $now, 'body' => $body]);
 
         return $body;
     }

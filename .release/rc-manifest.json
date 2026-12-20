@@ -1,14 +1,23 @@
 {
-  "version": "0.2.10",
-  "rc": 1,
-  "branch": "rc/0.2.10-rc.1",
-  "baseMaster": "a7c7b10de1c174b0b058c0174fee102a5e802882",
+  "version": "0.2.11",
+  "rc": 3,
+  "branch": "rc/0.2.11-rc.3",
+  "baseMaster": "038bd3a4e5dad9aa6c9eb788de57e501b289bf6d",
   "tasks": [
-    20
+    394,
+    12
   ],
-  "taskRepository": "ControleOnline/agents-mcp",
+  "taskRepositories": {
+    "394": "ControleOnline/agents-brain-community",
+    "12": "ControleOnline/api-monitor"
+  },
+  "taskCommits": {
+    "394": "125fda5385efc8874533fcbd36b71fe1fe3cc5c0",
+    "12": "203d1b4d6ae7241534a22e38ba67c9e5ccc96422"
+  },
   "frozen": true,
   "repositories": {
-    "ControleOnline/api-monitor": "562867b3d6be1ce3ff1f04b389a2780104956e88"
-  }
+    "ControleOnline/api-monitor": "91cf141655755be8b48367917ae5034127d3ebcd"
+  },
+  "supersedes": "rc/0.2.11-rc.2"
 }
