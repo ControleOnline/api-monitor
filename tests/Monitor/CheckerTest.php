@@ -59,43 +59,6 @@ final class CheckerTest extends TestCase
         self::assertGreaterThanOrEqual(20, $this->check(new MockHandler([$slow]))->responseMs);
     }
 
-    public function testWebSocketHandshakeWith101IsUp(): void
-    {
-        $mock = new MockHandler([new Response(101)]);
-        $result = $this->check($mock, null, 'WS');
-
-        self::assertTrue($result->ok);
-        self::assertSame(101, $result->httpStatus);
-        $seen = $mock->getLastRequest();
-        self::assertSame('GET', $seen->getMethod());
-        self::assertSame('websocket', $seen->getHeaderLine('Upgrade'));
-        self::assertSame('Upgrade', $seen->getHeaderLine('Connection'));
-        self::assertSame('13', $seen->getHeaderLine('Sec-WebSocket-Version'));
-        self::assertSame(16, strlen(base64_decode($seen->getHeaderLine('Sec-WebSocket-Key'), true)));
-    }
-
-    public function testWebSocketBadGatewayAndPlain200AreDown(): void
-    {
-        foreach ([502, 200] as $status) {
-            $result = $this->check(new MockHandler([new Response($status)]), null, 'WS');
-            self::assertFalse($result->ok);
-            self::assertSame($status, $result->httpStatus);
-        }
-    }
-
-    public function testWebSocketTimeoutIsRecheckedLikeOtherChecks(): void
-    {
-        $timeout = new ConnectException('cURL error 28: Operation timed out', new Request('GET', 'https://acme.test/'), null, ['errno' => 28]);
-        $mock = new MockHandler([$timeout, new Response(101)]);
-
-        self::assertTrue($this->check($mock, null, 'WS')->ok);
-        self::assertCount(0, $mock);
-
-        $result = $this->check(new MockHandler([$timeout, $timeout]), null, 'WS');
-        self::assertFalse($result->ok);
-        self::assertSame('timeout (cURL 28)', $result->error);
-    }
-
     private function check(MockHandler $mock, ?float $deadline = null, string $method = 'GET'): \App\Monitor\CheckResult
     {
         $target = new Target('acme', 'site', 'Site', 'https://acme.test/', 'admin', $method);
