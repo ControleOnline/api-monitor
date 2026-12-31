@@ -80,7 +80,8 @@ final class FlapGroupingTest extends TestCase
     public function testOscillationBecomesOneUnstableIncidentAndTheRestIsGrouped(): void
     {
         $ok = static fn (string $n) => new Response(201, [], '{"id":"i' . $n . '","identifier":"FTC-' . $n . '"}');
-        $r = $this->reporter([$ok('1'), new Response(201, [], '{}'), $ok('2'), new Response(201, [], '{}'), $ok('3'), new Response(201, [], '{}')], new FlapTracker($this->files, 3, 1800));
+        $done = static fn () => new Response(200, [], '{}');
+        $r = $this->reporter([$ok('1'), $done(), $done(), $ok('2'), $done(), $done(), $ok('3'), $done(), $done()], new FlapTracker($this->files, 3, 1800));
 
         for ($drop = 1; $drop <= 6; ++$drop) {
             $this->setStatus('down');
@@ -89,8 +90,8 @@ final class FlapGroupingTest extends TestCase
             $r($this->up(), [], microtime(true) + 60);
         }
 
-        // 2 normal incidents (issue + comment each) + 1 unstable (issue + comment); drops 4, 5 and 6 are grouped: no calls.
-        self::assertCount(6, $this->calls());
+        // 2 normal incidents + 1 unstable (issue, recovery comment and close each); drops 4, 5 and 6 are grouped: no calls.
+        self::assertCount(9, $this->calls());
         $titles = array_values(array_filter(array_map(static fn ($h) => json_decode((string) $h['request']->getBody(), true)['title'] ?? null, $this->history)));
         self::assertStringContainsString('Fora do ar', $titles[0]);
         self::assertStringContainsString('Instável', $titles[2]);
@@ -121,7 +122,7 @@ final class FlapGroupingTest extends TestCase
         $ok = new Response(201, [], '{"id":"i1","identifier":"FTC-1"}');
         $tracker = new FlapTracker($this->files, 2, 1800);
         $tracker->drop('acme/site', time() - 100);
-        $r = $this->reporter([$ok, new Response(201, [], '{}'), new Response(201, [], '{}')], $tracker);
+        $r = $this->reporter([$ok, new Response(201, [], '{}'), new Response(200, [], '{}'), new Response(201, [], '{}')], $tracker);
 
         $r($this->down(), [], microtime(true) + 60); // 2nd drop: the unstable incident, with its issue
         $this->setStatus('up');
@@ -132,10 +133,10 @@ final class FlapGroupingTest extends TestCase
             $this->setStatus('up');
             $r($this->up(), [], microtime(true) + 60);
         }
-        self::assertCount(2, $this->calls(), 'issue + its own recovery comment; the grouped drops stay silent');
+        self::assertCount(3, $this->calls(), 'issue + its own recovery comment and close; the grouped drops stay silent');
 
         $r([], [], microtime(true) + 60);
-        self::assertCount(2, $this->calls(), 'oscillation still on: no report yet');
+        self::assertCount(3, $this->calls(), 'oscillation still on: no report yet');
 
         $flaps = $this->files->read('paperclip', 'flaps');
         $flaps['acme/site']['unstable_until'] = time() - 1;
@@ -143,8 +144,8 @@ final class FlapGroupingTest extends TestCase
         $r([], [], microtime(true) + 60);
         $r([], [], microtime(true) + 60);
 
-        self::assertCount(3, $this->calls(), 'one report, not repeated');
-        $body = json_decode((string) $this->history[2]['request']->getBody(), true)['body'];
+        self::assertCount(4, $this->calls(), 'one report, not repeated');
+        $body = json_decode((string) $this->history[3]['request']->getBody(), true)['body'];
         self::assertStringContainsString('Relatório pós-recuperação', $body);
         self::assertStringContainsString('Quedas agrupadas depois da primeira:** 2', $body);
         self::assertSame([], $this->files->read('paperclip', 'flaps'));

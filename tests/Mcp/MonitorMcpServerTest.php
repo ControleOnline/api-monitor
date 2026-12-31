@@ -2,21 +2,12 @@
 
 namespace App\Tests\Mcp;
 
+use App\Mcp\McpToolProviderInterface;
 use App\Mcp\MonitorMcpServer;
 use App\Mcp\MonitorMcpTools;
-use ControleOnline\Service\McpBusinessTools;
-use ControleOnline\Service\McpLinkedInProviderInterface;
-use ControleOnline\Service\McpMarketingProviderInterface;
-use ControleOnline\Service\McpMercadoLivreProviderInterface;
-use ControleOnline\Service\McpReadQueryProviderInterface;
-use ControleOnline\Service\McpServerService;
-use ControleOnline\Service\McpToolProviderInterface;
-use ControleOnline\Service\McpWriteOperationProviderInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-/**
- * /mcp of the monitor exposes only the monitor_* tools (api-monitor#10, #20).
- */
+/** /mcp of the monitor serves only the tools of its providers (api-monitor#75). */
 final class MonitorMcpServerTest extends KernelTestCase
 {
     protected static function getKernelClass(): string
@@ -24,67 +15,41 @@ final class MonitorMcpServerTest extends KernelTestCase
         return \App\Kernel::class;
     }
 
-    public function testListsOnlyMonitorToolsEvenWithEveryBusinessProvider(): void
+    public function testListsAndCallsProviderTools(): void
     {
-        $server = $this->serverWithBusinessTools();
+        $server = new MonitorMcpServer([$this->provider()]);
 
-        $names = array_column($server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['result']['tools'], 'name');
-
-        self::assertSame(['monitor_list_services'], $names);
-        foreach ($names as $name) {
-            self::assertTrue(in_array($name, MonitorMcpServer::BASE_TOOLS, true) || str_starts_with($name, 'monitor_'), $name);
-        }
+        self::assertSame(['monitor_list_services'], array_column($server->handle(['id' => 1, 'method' => 'tools/list'])['result']['tools'], 'name'));
+        $response = $server->handle(['id' => 2, 'method' => 'tools/call', 'params' => ['name' => 'monitor_list_services']]);
+        self::assertFalse($response['result']['isError']);
+        self::assertSame(['services' => []], json_decode($response['result']['content'][0]['text'], true));
     }
 
-    public function testBusinessToolsAreNotCallable(): void
+    public function testUnknownToolsAndMethodsAreRefused(): void
     {
-        $server = $this->serverWithBusinessTools();
+        $server = new MonitorMcpServer([$this->provider()]);
 
-        foreach (['query_business_data', 'write_business_data', 'linkedin_status', 'mercadolivre_get_item', 'other_tool'] as $tool) {
-            $response = $server->handle(['jsonrpc' => '2.0', 'id' => 7, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => []]]);
-
+        foreach (['query_business_data', 'health_check', 'list_my_companies'] as $tool) {
+            $response = $server->handle(['id' => 7, 'method' => 'tools/call', 'params' => ['name' => $tool]]);
             self::assertSame(['code' => -32601, 'message' => "Unknown tool: {$tool}"], $response['error'], $tool);
-            self::assertSame(7, $response['id']);
         }
+        self::assertSame(-32601, $server->handle(['id' => 1, 'method' => 'prompts/list'])['error']['code']);
+        self::assertSame(-32600, $server->handle(['id' => 1])['error']['code']);
     }
 
-    public function testMonitorToolsAreStillCalledAndBaseToolsAreNot(): void
+    public function testContainerWiresOnlyTheMonitorProvider(): void
     {
-        $server = $this->serverWithBusinessTools();
+        $server = self::getContainer()->get(MonitorMcpServer::class);
 
-        $monitor = $server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call', 'params' => ['name' => 'monitor_list_services', 'arguments' => []]]);
-        self::assertFalse($monitor['result']['isError']);
-        self::assertSame(['services' => []], json_decode($monitor['result']['content'][0]['text'], true));
-
-        // The base tools of the package are not exposed anymore (api-monitor#20).
-        foreach (['health_check', 'list_my_companies', 'list_capabilities'] as $tool) {
-            $response = $server->handle(['jsonrpc' => '2.0', 'id' => 2, 'method' => 'tools/call', 'params' => ['name' => $tool, 'arguments' => []]]);
-            self::assertSame("Unknown tool: {$tool}", $response['error']['message'], $tool);
-        }
-    }
-
-    public function testContainerServesTheMonitorServerWithoutBusinessTools(): void
-    {
-        $server = self::getContainer()->get(McpServerService::class);
-
-        self::assertInstanceOf(MonitorMcpServer::class, $server);
-        $providers = iterator_to_array((new \ReflectionProperty(McpServerService::class, 'toolProviders'))->getValue($server), false);
+        $providers = iterator_to_array((new \ReflectionProperty($server, 'toolProviders'))->getValue($server), false);
         self::assertSame([MonitorMcpTools::class], array_map(get_class(...), $providers));
-        // No authenticated user here, so the monitor provider lists nothing: nothing is listed.
-        $names = array_column($server->handle(['jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list'])['result']['tools'], 'name');
-        self::assertSame([], $names);
+        // No authenticated user here, so nothing is listed.
+        self::assertSame([], $server->handle(['id' => 1, 'method' => 'tools/list'])['result']['tools']);
     }
 
-    private function serverWithBusinessTools(): MonitorMcpServer
+    private function provider(): McpToolProviderInterface
     {
-        $businessTools = new McpBusinessTools(
-            $this->createStub(McpReadQueryProviderInterface::class),
-            $this->createStub(McpWriteOperationProviderInterface::class),
-            $this->createStub(McpLinkedInProviderInterface::class),
-            $this->createStub(McpMercadoLivreProviderInterface::class),
-            $this->createStub(McpMarketingProviderInterface::class),
-        );
-        $monitorTools = new class implements McpToolProviderInterface {
+        return new class implements McpToolProviderInterface {
             public function definitions(bool $writeEnabled): array
             {
                 return [['name' => 'monitor_list_services', 'description' => 'C3PO', 'inputSchema' => ['type' => 'object']]];
@@ -95,7 +60,5 @@ final class MonitorMcpServerTest extends KernelTestCase
                 return ['services' => []];
             }
         };
-
-        return new MonitorMcpServer(readOnly: false, businessTools: $businessTools, toolProviders: [$monitorTools]);
     }
 }

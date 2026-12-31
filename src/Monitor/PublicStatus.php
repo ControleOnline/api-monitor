@@ -87,7 +87,7 @@ final class PublicStatus
     }
 
     /** @param array<string, mixed> $s */
-    private static function state(array $s): string
+    public static function state(array $s): string
     {
         return match ($s['status'] ?? null) {
             StateStore::DOWN => self::DOWN,
@@ -96,13 +96,13 @@ final class PublicStatus
         };
     }
 
-    private static function rank(string $status): int
+    public static function rank(string $status): int
     {
         return [self::DOWN => 0, self::DEGRADED => 1, self::UNKNOWN => 2, self::OK => 3][$status];
     }
 
     /** A name that looks like a URL, address or e-mail is not friendly (and may leak): use a neutral label. */
-    private static function name(mixed $name, int $n): string
+    public static function name(mixed $name, int $n): string
     {
         $name = trim((string) $name);
         if ('' === $name || preg_match('~://|@|^\d{1,3}(\.\d{1,3}){3}|^[\w-]+(\.[\w-]+)+(:\d+)?(/|$)~', $name)) {
