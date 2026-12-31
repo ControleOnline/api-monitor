@@ -12,11 +12,6 @@ services:
         autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
         public: true
 
-    # Tools added to the /mcp of controleonline/mcp (monitor_*: App\Mcp\MonitorMcpTools).
-    _instanceof:
-        ControleOnline\Service\McpToolProviderInterface:
-            tags: ['controleonline.mcp_tool_provider']
-
     App\Monolog\Handler\ErrorEmailHandler:
         arguments:
             $emailService: '@App\Service\EmailService'
@@ -38,38 +33,15 @@ services:
         tags: ["controller.service_arguments"]
 
 
-    # /mcp (controleonline/mcp). The package config is not loaded (App\Kernel::MODULE_PACKAGES): only the server,
-    # its controller, the company scope and the tenant domain subscriber are wired, without the chat AI stack.
-    # App\Mcp\MonitorMcpServer lists and calls only the base tools and the monitor_* tools (api-monitor#10).
-    ControleOnline\Service\McpServerService:
-        alias: App\Mcp\MonitorMcpServer
-
-    App\Mcp\MonitorMcpServer:
-        arguments:
-            $readOnly: false
-            $businessTools: null
-
-    ControleOnline\Service\McpCompanyScopeProviderInterface:
-        alias: ControleOnline\Service\PeopleRoleCompanyScopeProvider
-
-    ControleOnline\Service\PeopleRoleCompanyScopeProvider: ~
-
-    ControleOnline\EventSubscriber\McpTenantDomainSubscriber: ~
-
-    ControleOnline\Controller\McpController:
-        tags: ['controller.service_arguments']
-
-    # controleonline/integration is not loaded either; these are the services of it that the kept packages
-    # inject (tasks: TaskInterationService; users: iFoodConnectController). Its entity is mapped in
-    # zz_vendor_entity_paths.yaml.
-    ControleOnline\Service\IntegrationService: ~
-    ControleOnline\Service\AutomationMessagesService: ~
-    ControleOnline\Service\Client\IfoodClient: ~
-
     # Stand-ins (shims/) for collaborators of the kept packages that live in packages not installed here.
     ControleOnline\Service\WalletService: ~
     ControleOnline\Service\Client\WebsocketClient: ~
     ControleOnline\Service\OrderService: ~
+    ControleOnline\Service\Client\IfoodClient: ~
+    ControleOnline\Service\IntegrationService: ~
+    ControleOnline\Service\OverdueOpportunityMaintenanceService: ~
+    ControleOnline\Service\TaskService: ~
+    ControleOnline\Service\TaskInterationService: ~
 
     # --- C3PO monitor (ControleOnline/monitor-service#40) ---
     # Monitor classes are private services (value objects and exceptions in these folders are not services).

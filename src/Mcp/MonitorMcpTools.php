@@ -10,11 +10,10 @@ use Symfony\Component\HttpFoundation\Request;
 use App\Controller\Monitor\PaperclipApiController;
 use App\Monitor\ReadModel;
 use App\Security\Monitor\MonitorAccess;
-use ControleOnline\Service\McpToolProviderInterface;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
- * Monitor tools of the /mcp (controleonline/mcp, same endpoint, OAuth and discovery), registered as a tool
+ * Monitor tools of the /mcp (App\Mcp\MonitorMcpServer), registered as a tool
  * provider. Tools follow the monitor access of the person (MonitorAccess, from the people links): everybody
  * who sees a monitored company lists companies, services, details and incidents and can check a service now;
  * whoever manages the company (owner/manager, or super) edits its standalone services (monitor_monitors: URL,
