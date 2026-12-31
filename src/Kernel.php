@@ -21,17 +21,11 @@ class Kernel extends BaseKernel
         '/vendor/controleonline/*/config',
     ];
 
-    /**
-     * Packages whose services and routes are loaded (api-monitor#10). controleonline/mcp and
-     * controleonline/integration are installed as Composer dependencies only: the monitor wires the /mcp
-     * server itself (config/services.yaml) and the few integration services the kept packages need, so the
-     * business endpoints, chat AI and marketplace services of those packages are not part of the monitor.
-     */
+    /** Only these packages have services and routes loaded (api-monitor#10, #75). */
     private const MODULE_PACKAGES = [
         'controleonline/common',
         'controleonline/multi-tenancy',
         'controleonline/people',
-        'controleonline/tasks',
         'controleonline/users',
     ];
 

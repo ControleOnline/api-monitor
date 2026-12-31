@@ -22,16 +22,3 @@ doctrine:
                 dir: "%kernel.project_dir%/vendor/controleonline/people/src/Entity"
                 prefix: 'ControleOnline\Entity'
                 alias: ControleOnlinePeople
-            # tasks and integration: Doctrine only (no API resources); their services are used by people/tasks.
-            ControleOnlineTasks:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/tasks/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineTasks
-            ControleOnlineIntegration:
-                is_bundle: false
-                type: attribute
-                dir: "%kernel.project_dir%/vendor/controleonline/integration/src/Entity"
-                prefix: 'ControleOnline\Entity'
-                alias: ControleOnlineIntegration

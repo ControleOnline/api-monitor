@@ -1,58 +1,131 @@
 <?php
 
-declare(strict_types=1);
-
 namespace App\Mcp;
 
-use ControleOnline\Service\McpServerService;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
 
 /**
- * /mcp of the monitor (api-monitor#10): only the monitor_* tools of App\Mcp\MonitorMcpTools (api-monitor#20: the base tools
- * of controleonline/mcp are not exposed either). The package also lists business tools (business datasets, LinkedIn, Mercado Livre,
- * marketing) that serve packages not installed in the monitor; they are neither listed nor callable here.
+ * Minimal MCP JSON-RPC server of the monitor (api-monitor#75): initialize, ping, tools/list, tools/call and
+ * resources/list over the tools of the registered providers (monitor_*). No package of api-community is needed.
  */
-class MonitorMcpServer extends McpServerService
+final class MonitorMcpServer
 {
-    /** Tools of the package kept besides monitor_*: none (api-monitor#20). */
-    public const BASE_TOOLS = [];
+    private const PROTOCOL_VERSION = '2024-11-05';
+    private const SERVER_NAME = 'controleonline-mcp';
+    private const SERVER_VERSION = '1.0.0';
 
-    /** Prefix of the tools of the monitor provider. */
-    public const MONITOR_TOOL_PREFIX = 'monitor_';
+    /** @param iterable<McpToolProviderInterface> $toolProviders */
+    public function __construct(
+        #[AutowireIterator('monitor.mcp_tool_provider')]
+        private readonly iterable $toolProviders = [],
+        private readonly ?LoggerInterface $logger = null,
+    ) {
+    }
 
-    public static function isExposed(string $name): bool
+    /** @return array<string, mixed> */
+    public function discovery(): array
     {
-        return in_array($name, self::BASE_TOOLS, true) || str_starts_with($name, self::MONITOR_TOOL_PREFIX);
+        return [
+            'name' => self::SERVER_NAME,
+            'version' => self::SERVER_VERSION,
+            'protocolVersion' => self::PROTOCOL_VERSION,
+            'capabilities' => ['tools' => new \stdClass(), 'resources' => new \stdClass()],
+            'endpoint' => '/mcp',
+            'transport' => 'http',
+        ];
     }
 
     /**
      * @param array<string, mixed> $payload
+     *
      * @return array<string, mixed>
      */
     public function handle(array $payload): array
     {
+        $id = $payload['id'] ?? null;
         $method = $payload['method'] ?? null;
+        $params = is_array($payload['params'] ?? null) ? $payload['params'] : [];
+        if (!is_string($method) || '' === $method) {
+            return self::error($id, -32600, 'Invalid Request');
+        }
+        if ('notifications/initialized' === $method) {
+            return ['jsonrpc' => '2.0'];
+        }
 
-        if ('tools/call' === $method) {
-            $name = is_array($payload['params'] ?? null) ? ($payload['params']['name'] ?? null) : null;
-            if (is_string($name) && '' !== $name && !self::isExposed($name)) {
-                // Same answer the package gives to a tool it does not know.
-                return [
-                    'jsonrpc' => '2.0',
-                    'id' => $payload['id'] ?? null,
-                    'error' => ['code' => -32601, 'message' => "Unknown tool: {$name}"],
-                ];
+        try {
+            $result = match ($method) {
+                'initialize' => [
+                    'protocolVersion' => self::PROTOCOL_VERSION,
+                    'capabilities' => ['tools' => new \stdClass(), 'resources' => new \stdClass()],
+                    'serverInfo' => ['name' => self::SERVER_NAME, 'version' => self::SERVER_VERSION],
+                    'instructions' => 'C3PO monitor MCP server. Use tools/list then tools/call.',
+                ],
+                'ping' => new \stdClass(),
+                'tools/list' => ['tools' => $this->tools()],
+                'tools/call' => $this->call($params),
+                'resources/list' => ['resources' => [[
+                    'uri' => 'controleonline://mcp/discovery',
+                    'name' => 'MCP Discovery',
+                    'description' => 'Server discovery document',
+                    'mimeType' => 'application/json',
+                ]]],
+                default => throw new \InvalidArgumentException("Method not found: {$method}"),
+            };
+        } catch (\InvalidArgumentException $e) {
+            return self::error($id, -32601, $e->getMessage());
+        } catch (\Throwable $e) {
+            // Keep database, tenant and entity details out of MCP responses.
+            $this->logger?->error('MCP request failed', ['method' => $method, 'exception_class' => $e::class]);
+
+            return self::error($id, -32603, 'Internal server error');
+        }
+
+        return ['jsonrpc' => '2.0', 'id' => $id, 'result' => $result];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function tools(): array
+    {
+        $tools = [];
+        foreach ($this->toolProviders as $provider) {
+            array_push($tools, ...$provider->definitions(true));
+        }
+
+        return $tools;
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     *
+     * @return array<string, mixed>
+     */
+    private function call(array $params): array
+    {
+        $name = is_string($params['name'] ?? null) ? $params['name'] : '';
+        $arguments = is_array($params['arguments'] ?? null) ? $params['arguments'] : [];
+        foreach ($this->toolProviders as $provider) {
+            if (!in_array($name, array_column($provider->definitions(true), 'name'), true)) {
+                continue;
             }
+            try {
+                $content = $provider->call($name, $arguments, true);
+            } catch (\InvalidArgumentException $e) {
+                return ['content' => [['type' => 'text', 'text' => $e->getMessage()]], 'isError' => true];
+            }
+
+            return [
+                'content' => [['type' => 'text', 'text' => json_encode($content, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]],
+                'isError' => false,
+            ];
         }
 
-        $response = parent::handle($payload);
+        throw new \InvalidArgumentException("Unknown tool: {$name}");
+    }
 
-        if ('tools/list' === $method && is_array($response['result']['tools'] ?? null)) {
-            $response['result']['tools'] = array_values(array_filter(
-                $response['result']['tools'],
-                static fn (array $tool): bool => self::isExposed((string) ($tool['name'] ?? '')),
-            ));
-        }
-
-        return $response;
+    /** @return array<string, mixed> */
+    private static function error(mixed $id, int $code, string $message): array
+    {
+        return ['jsonrpc' => '2.0', 'id' => $id, 'error' => ['code' => $code, 'message' => $message]];
     }
 }

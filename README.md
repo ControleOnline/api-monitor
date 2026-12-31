@@ -9,6 +9,7 @@ API do C3PO, o monitor da Controle Online: fork do [api-community](https://githu
 - Checagens HTTP/WebSocket dos servicos (`/monitor/run`, cron de minuto em minuto), com servicos do banco do cliente, do `healthcheck-sdk` e de monitores autorregistrados.
 - Incidentes abertos como issue no Paperclip e no GitHub; alertas por e-mail, Telegram e WhatsApp.
 - `GET /monitor/status` (publico), `POST /monitor/heartbeat` (dead-man switch) e `/mcp` com ferramentas `monitor_*`.
+- `GET /monitor/status/page` (publico, cache de 60 s): só os serviços marcados como públicos; usado pelo plugin em `wordpress-plugin/`.
 - Somente 19 recursos do API Platform expostos (allowlist): [Recursos da API](https://github.com/ControleOnline/api-monitor/wiki/Recursos-da-API).
 - Codigo do api-community acompanhado pelo remote `upstream`.
 

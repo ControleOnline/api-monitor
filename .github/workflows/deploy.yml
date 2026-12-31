@@ -50,7 +50,7 @@ jobs:
       - name: Build
         run: |
           composer install --no-dev --optimize-autoloader --prefer-dist --no-scripts --no-interaction --no-progress
-          tar --exclude=./.git --exclude=./.github --exclude=./var --exclude='./.env.local*' --exclude=./tests \
+          tar --exclude=./.git --exclude=./.github --exclude=./var --exclude='./.env.local*' --exclude=./tests --exclude=./wordpress-plugin \
             -czf "$RUNNER_TEMP/release.tgz" .
 
       - name: Publish

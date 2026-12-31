@@ -24,6 +24,7 @@ final class ReadModel
         private readonly Checker $checker,
         private readonly IncidentReporter $incidents,
         private readonly EntityManagerInterface $em,
+        private readonly ServiceVisibilityStore $visibility,
     ) {
     }
 
@@ -32,12 +33,14 @@ final class ReadModel
     {
         $limits = $this->thresholds($company);
         $unmonitored = array_column($this->unmonitored($company), null, 'id');
+        $public = $this->visibility->publicIds($company);
         $services = [];
         foreach (array_diff_key($this->states->forClient($company->getSlug()), $unmonitored) as $id => $s) {
             $warnings = HealthWarnings::evaluate($s['metrics'] ?? null, $limits);
             $services[] = [
                 'id' => (string) $id,
                 'name' => $s['target']['name'] ?? (string) $id,
+                'visibility' => in_array((string) $id, $public, true) ? 'public' : 'internal',
                 'url' => $s['target']['url'] ?? null,
                 'status' => $s['status'] ?? StateStore::UNKNOWN,
                 'since' => self::time($s['since'] ?? null),
@@ -88,6 +91,7 @@ final class ReadModel
         return [
             'id' => $id,
             'name' => $s['target']['name'] ?? $id,
+            'visibility' => in_array($id, $this->visibility->publicIds($company), true) ? 'public' : 'internal',
             'url' => $s['target']['url'] ?? null,
             'method' => $s['target']['method'] ?? 'GET',
             'type' => $s['target']['type'] ?? null,

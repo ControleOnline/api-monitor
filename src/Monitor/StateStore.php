@@ -16,6 +16,9 @@ final class StateStore
     public const UNKNOWN = 'unknown';
     public const HISTORY_LIMIT = 100;
     public const ALERT_LIMIT = 50;
+    /** Daily ok/total counters and outages kept for the uptime of the public status page. */
+    public const DAYS_LIMIT = 90;
+    public const OUTAGE_LIMIT = 20;
 
     public function __construct(private readonly JsonFileStore $files)
     {
@@ -54,7 +57,13 @@ final class StateStore
                 } elseif ($s['failures'] >= $confirmFailures) {
                     $s['status'] = self::DOWN;
                 }
+                $day = date('Y-m-d', $now);
+                [$ok, $total] = $s['days'][$day] ?? [0, 0];
+                $s['days'][$day] = [$ok + (int) $result->ok, $total + 1];
+                $s['days'] = array_slice($s['days'], -self::DAYS_LIMIT, null, true);
+
                 if ($previous !== $s['status']) {
+                    $s['outages'] = self::outages($s['outages'] ?? [], $s['status'], $now);
                     $s['since'] = $now;
                     if (self::UNKNOWN !== $previous || self::DOWN === $s['status']) {
                         $transitions[] = ['client' => $client, 'id' => $id, 'from' => $previous, 'to' => $s['status']];
@@ -74,6 +83,24 @@ final class StateStore
         }
 
         return $transitions;
+    }
+
+    /**
+     * Newest first: opens an outage when the service goes DOWN and closes it when it is UP again.
+     *
+     * @param list<array{from: int, to: ?int}> $outages
+     *
+     * @return list<array{from: int, to: ?int}>
+     */
+    private static function outages(array $outages, string $status, int $now): array
+    {
+        if (self::DOWN === $status) {
+            array_unshift($outages, ['from' => $now, 'to' => null]);
+        } elseif (isset($outages[0]) && null === $outages[0]['to']) {
+            $outages[0]['to'] = $now;
+        }
+
+        return array_slice($outages, 0, self::OUTAGE_LIMIT);
     }
 
     /** Last check time per service id, used to schedule the next checks. */
