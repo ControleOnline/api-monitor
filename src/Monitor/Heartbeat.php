@@ -6,7 +6,7 @@ use App\Monitor\Storage\JsonFileStore;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
- * Dead-man switch, monitor side (agents-mcp#394, api-monitor#14): every finished /monitor/run cycle stamps the time,
+ * Dead-man switch, monitor side (agents-brain-community#394, api-monitor#14): every finished /monitor/run cycle stamps the time,
  * and GET /monitor/heartbeat answers 200 while the stamp is younger than MONITOR_HEARTBEAT_MAX_AGE seconds and 503
  * when it is older (or never written). An external checker (outside this host and outside Paperclip) polls that URL
  * and raises the alarm when it is not 200: a dead cron, a dead php-fpm (502) or a dead host all end up as "not 200".

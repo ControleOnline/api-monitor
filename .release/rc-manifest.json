@@ -1,17 +1,14 @@
 {
-  "version": "0.2.12",
+  "version": "0.2.10",
   "rc": 1,
-  "branch": "rc/0.2.12-rc.1",
-  "baseMaster": "5d6ca8291930aeb0789ae7dd2428d60adb9e02f0",
+  "branch": "rc/0.2.10-rc.1",
+  "baseMaster": "a7c7b10de1c174b0b058c0174fee102a5e802882",
   "tasks": [
-    69
+    20
   ],
-  "taskRepository": "ControleOnline/api-monitor",
-  "taskCommits": {
-    "69": "4547162"
-  },
+  "taskRepository": "ControleOnline/agents-brain-community",
   "frozen": true,
   "repositories": {
-    "ControleOnline/api-monitor": "5d6ca8291930aeb0789ae7dd2428d60adb9e02f0"
+    "ControleOnline/api-monitor": "562867b3d6be1ce3ff1f04b389a2780104956e88"
   }
 }

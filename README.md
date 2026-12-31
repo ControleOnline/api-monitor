@@ -4,15 +4,17 @@
 
 API do C3PO, o monitor da Controle Online: fork do [api-community](https://github.com/ControleOnline/api-community) (PHP/Symfony + API Platform) com o checador, os alertas e a gestão de empresas, usuários e serviços. Responde em `/`; o painel [app-monitor](https://github.com/ControleOnline/app-monitor) fica em `/admin`.
 
-## Escopo
+## Escopo (v0.2.10)
 
-- Checador (`GET /monitor/run`, cron de minuto em minuto), alertas por e-mail, Telegram e WhatsApp, e IA.
-- Serviços lidos do banco de cada cliente (modelo multi-tenancy), do SDK de healthcheck e de monitores cadastrados.
-- Código do api-community acompanhado pelo remote `upstream`.
+- Checagens HTTP/WebSocket dos servicos (`/monitor/run`, cron de minuto em minuto), com servicos do banco do cliente, do `healthcheck-sdk` e de monitores autorregistrados.
+- Incidentes abertos como issue no Paperclip e no GitHub; alertas por e-mail, Telegram e WhatsApp.
+- `GET /monitor/status` (publico), `POST /monitor/heartbeat` (dead-man switch) e `/mcp` com ferramentas `monitor_*`.
+- Somente 19 recursos do API Platform expostos (allowlist): [Recursos da API](https://github.com/ControleOnline/api-monitor/wiki/Recursos-da-API).
+- Codigo do api-community acompanhado pelo remote `upstream`.
 
-## Instalacao
+## Documentacao
 
-[Instalacao na wiki](https://github.com/ControleOnline/api-monitor/wiki/Instalacao)
+[Wiki do api-monitor](https://github.com/ControleOnline/api-monitor/wiki): API, MCP, autorregistro, variaveis de ambiente, deploy.
 
 ### Contact for Developers
 

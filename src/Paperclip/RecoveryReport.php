@@ -5,7 +5,7 @@ namespace App\Paperclip;
 use App\Alert\SafeText;
 
 /**
- * Post-recovery report of an incident (agents-mcp#394). While the incident lasts, observe() folds the checks of the
+ * Post-recovery report of an incident (agents-brain-community#394). While the incident lasts, observe() folds the checks of the
  * service history (already sanitized by the checker) into $incident['evidence'], so a long outage is not limited to
  * the last StateStore::HISTORY_LIMIT checks. When the service is back, render() builds the comment delivered to the
  * SysAdmin task: start, end, duration, timezone, checks, errors/timeouts/HTTP, flaps, escalation and what is left.

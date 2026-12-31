@@ -7,7 +7,7 @@ use App\Monitor\Heartbeat;
 use App\Monitor\Storage\JsonFileStore;
 use PHPUnit\Framework\TestCase;
 
-/** Dead-man switch of the monitor (agents-mcp#394): the heartbeat is fresh after a cycle and stale when the cron stops. */
+/** Dead-man switch of the monitor (agents-brain-community#394): the heartbeat is fresh after a cycle and stale when the cron stops. */
 final class HeartbeatTest extends TestCase
 {
     private string $dir;
