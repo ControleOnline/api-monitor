@@ -18,6 +18,14 @@ jobs:
   baseline-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Tenancy registry reader (ClientConnectionFactoryTest); throwaway credentials.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: ci
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
 
     steps:
       - uses: actions/checkout@v5
@@ -26,6 +34,7 @@ jobs:
         with:
           php-version: '8.5'
           coverage: none
+          extensions: pdo_pgsql
           tools: composer:v2
 
       - name: Validate composer manifest
@@ -44,6 +53,8 @@ jobs:
         run: php bin/console about --no-debug
 
       - name: Verify complete backend suite
+        env:
+          TENANCY_PG_TEST_PASSWORD: ci
         run: composer test:backend
 
       - name: Check diff hygiene
