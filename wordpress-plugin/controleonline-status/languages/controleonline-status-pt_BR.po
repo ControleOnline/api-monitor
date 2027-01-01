@@ -1,0 +1,94 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Controle Online Status 1.1.0\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: pt_BR\n"
+"Plural-Forms: nplurals=2; plural=(n > 1);\n"
+"X-Domain: controleonline-status\n"
+
+#: controleonline-status.php:32
+msgid "Controle Online Status"
+msgstr "Controle Online Status"
+
+#: controleonline-status.php:48
+msgid "Service status"
+msgstr "Status dos serviços"
+
+#: includes/render.php:8
+msgid "Operational"
+msgstr "Operacional"
+
+#: includes/render.php:9
+msgid "Degraded performance"
+msgstr "Desempenho reduzido"
+
+#: includes/render.php:10
+msgid "Down"
+msgstr "Fora do ar"
+
+#: includes/render.php:11
+msgid "No information"
+msgstr "Sem informação"
+
+#: includes/render.php:18
+msgid "m/d/Y H:i"
+msgstr "d/m/Y H:i"
+
+#: includes/render.php:32
+msgid "Unable to check the status right now."
+msgstr "Não foi possível consultar a situação agora."
+
+#: includes/render.php:38
+msgid "Service"
+msgstr "Serviço"
+
+#: includes/render.php:39
+msgid "Status"
+msgstr "Situação"
+
+#: includes/render.php:40
+msgid "Uptime"
+msgstr "Disponibilidade"
+
+#: includes/render.php:46
+#, php-format
+msgid "%1$s%% (%2$d d)"
+msgstr "%1$s%% (%2$d d)"
+
+#: includes/render.php:53
+msgid "Recent incidents"
+msgstr "Ocorrências recentes"
+
+#: includes/render.php:57
+#, php-format
+msgid "Last reading: %s"
+msgstr "Última leitura: %s"
+
+#: includes/render.php:61
+msgid "(outdated)"
+msgstr "(desatualizada)"
+
+#: includes/render.php:70
+msgid "No incidents recorded."
+msgstr "Nenhuma ocorrência registrada."
+
+#: includes/render.php:77
+#, php-format
+msgid "%1$s: %2$s until %3$s (%4$d min)"
+msgstr "%1$s: %2$s até %3$s (%4$d min)"
+
+#: includes/render.php:84
+#, php-format
+msgid "%1$s: since %2$s, ongoing (%3$d min)"
+msgstr "%1$s: desde %2$s, em andamento (%3$d min)"
+
+#: includes/settings.php:16
+msgid "Status page source"
+msgstr "Origem da página de status"
+
+#: includes/settings.php:18
+msgid "Public status endpoint of the Controle Online API."
+msgstr "Endereço público de status da API da Controle Online."
+
