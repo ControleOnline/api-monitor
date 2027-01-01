@@ -3,6 +3,7 @@
 namespace App\Controller\Monitor;
 
 use App\Monitor\ReadModel;
+use App\Monitor\ServiceVisibilityStore;
 use App\Security\Monitor\MonitorAccess;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -17,8 +18,31 @@ use Symfony\Component\Routing\Attribute\Route;
 #[Route('/monitor/companies/{id}', requirements: ['id' => '\d+'])]
 final class ServiceApiController
 {
-    public function __construct(private readonly MonitorAccess $access, private readonly ReadModel $read)
+    use JsonApi;
+
+    public function __construct(
+        private readonly MonitorAccess $access,
+        private readonly ReadModel $read,
+        private readonly ServiceVisibilityStore $visibility,
+    ) {
+    }
+
+    /** Publishes a service on the Controle Online status page or takes it off; super-admins only. */
+    #[Route('/services/{serviceId}/visibility', name: 'monitor_api_service_visibility', requirements: ['serviceId' => '[A-Za-z0-9_.-]+'], methods: ['PUT'])]
+    public function visibility(Request $request, int $id, string $serviceId): JsonResponse
     {
+        $this->access->requireSuperAdmin();
+        $company = $this->access->company($id);
+        $visibility = $this->body($request)['visibility'] ?? null;
+        if (!in_array($visibility, ['public', 'internal'], true)) {
+            return $this->invalid('Informe visibility: public ou internal.');
+        }
+        if (null === $this->read->service($company, $serviceId)) {
+            throw new NotFoundHttpException('Serviço não encontrado.');
+        }
+        $this->visibility->set($company, $serviceId, 'public' === $visibility);
+
+        return new JsonResponse(['id' => $serviceId, 'visibility' => $visibility]);
     }
 
     #[Route('/services', name: 'monitor_api_services', methods: ['GET'])]
