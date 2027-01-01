@@ -1,0 +1,35 @@
+/*
+ * Status colors are theme tokens: the theme (or the site's global styles) can override
+ * --co-status-* ; the defaults below follow the company theme variables when present.
+ */
+.co-status {
+  --co-status-ok: var(--co-theme-success, #1a7f37);
+  --co-status-degraded: var(--co-theme-warning, #9a6700);
+  --co-status-down: var(--co-theme-danger, #cf222e);
+  --co-status-muted: var(--co-theme-text-secondary, #59636e);
+  --co-status-border: var(--co-theme-card-border, #d1d9e0);
+}
+@media (prefers-color-scheme: dark) {
+  .co-status {
+    --co-status-ok: var(--co-theme-success, #3fb950);
+    --co-status-degraded: var(--co-theme-warning, #d29922);
+    --co-status-down: var(--co-theme-danger, #f85149);
+    --co-status-muted: var(--co-theme-text-secondary, #9198a1);
+    --co-status-border: var(--co-theme-card-border, #3d444d);
+  }
+}
+.co-status-page { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
+.co-status__table { width: 100%; border-collapse: collapse; }
+.co-status__table th,
+.co-status__table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--co-status-border); }
+.co-status__reading { color: var(--co-status-muted); }
+.co-status--ok { color: var(--co-status-ok); }
+.co-status--degradado { color: var(--co-status-degraded); }
+.co-status--fora { color: var(--co-status-down); }
+.co-status--desconhecido { color: var(--co-status-muted); }
+@media (max-width: 600px) {
+  .co-status__table th:last-child,
+  .co-status__table td:last-child { white-space: nowrap; }
+  .co-status__table th,
+  .co-status__table td { padding: 6px 4px; font-size: 0.95em; }
+}
