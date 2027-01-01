@@ -15,7 +15,7 @@ function co_status_document()
     $source = apply_filters('co_status_source', co_status_source());
     $document = null;
     if ($source) {
-        $response = wp_remote_get($source, ['timeout' => 5]);
+        $response = wp_safe_remote_get($source, ['timeout' => 5]);
         if (!is_wp_error($response) && 200 === wp_remote_retrieve_response_code($response)) {
             $document = json_decode(wp_remote_retrieve_body($response), true);
         }

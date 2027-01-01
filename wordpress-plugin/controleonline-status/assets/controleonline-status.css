@@ -1,6 +1,7 @@
 /*
  * Status colors are theme tokens: the theme (or the site's global styles) can override
- * --co-status-* ; the defaults below follow the company theme variables when present.
+ * --co-status-*; the defaults follow the company theme variables (--co-theme-*) when present.
+ * Color is never the only signal: every state also carries a shape (circle, triangle, square).
  */
 .co-status {
   --co-status-ok: var(--co-theme-success, #1a7f37);
@@ -8,6 +9,12 @@
   --co-status-down: var(--co-theme-danger, #cf222e);
   --co-status-muted: var(--co-theme-text-secondary, #59636e);
   --co-status-border: var(--co-theme-card-border, #d1d9e0);
+  --co-status-card: var(--co-theme-card-bg, #ffffff);
+  --co-status-primary: var(--co-theme-primary, #0b7f86);
+  --co-status-on-primary: var(--co-theme-on-primary, #ffffff);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 @media (prefers-color-scheme: dark) {
   .co-status {
@@ -16,20 +23,79 @@
     --co-status-down: var(--co-theme-danger, #f85149);
     --co-status-muted: var(--co-theme-text-secondary, #9198a1);
     --co-status-border: var(--co-theme-card-border, #3d444d);
+    --co-status-card: var(--co-theme-card-bg, #151b23);
+    --co-status-primary: var(--co-theme-primary, #3fb8bf);
+    --co-status-on-primary: var(--co-theme-on-primary, #0d1117);
   }
 }
 .co-status-page { max-width: 860px; margin: 0 auto; padding: 24px 16px; }
-.co-status__table { width: 100%; border-collapse: collapse; }
-.co-status__table th,
-.co-status__table td { padding: 8px; text-align: left; border-bottom: 1px solid var(--co-status-border); }
-.co-status__reading { color: var(--co-status-muted); }
-.co-status--ok { color: var(--co-status-ok); }
-.co-status--degradado { color: var(--co-status-degraded); }
-.co-status--fora { color: var(--co-status-down); }
-.co-status--desconhecido { color: var(--co-status-muted); }
+.co-status p { margin: 0; }
+.co-status ul { list-style: none; margin: 0; padding: 0; }
+
+/* State colors and shapes */
+.co-status--ok { --co-state: var(--co-status-ok); }
+.co-status--degradado { --co-state: var(--co-status-degraded); }
+.co-status--fora { --co-state: var(--co-status-down); }
+.co-status--desconhecido { --co-state: var(--co-status-muted); }
+.co-status__state { color: var(--co-state); font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.co-status__shape { display: inline-block; flex: none; width: 10px; height: 10px; background: var(--co-state); border-radius: 50%; }
+.co-status--degradado .co-status__shape { border-radius: 0; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.co-status--fora .co-status__shape { border-radius: 2px; }
+.co-status__shape--lg { width: 22px; height: 22px; }
+
+/* Cards */
+.co-status__card { background: var(--co-status-card); border: 1px solid var(--co-status-border); border-radius: 10px; }
+.co-status__card > li + li { border-top: 1px solid var(--co-status-border); }
+.co-status__empty { padding: 16px 20px; color: var(--co-status-muted); }
+.co-status__summary {
+  display: flex; align-items: center; gap: 16px; padding: 20px 24px; border-radius: 10px;
+  border: 1px solid var(--co-status-border); border-left: 6px solid var(--co-state);
+  background: color-mix(in srgb, var(--co-state) 14%, var(--co-status-card));
+}
+.co-status__headline { font-size: 1.2em; font-weight: 700; }
+.co-status__detail, .co-status__reading, .co-status__uptime, .co-status__period { color: var(--co-status-muted); }
+.co-status__detail, .co-status__reading { font-size: 0.9em; }
+.co-status__notice {
+  display: flex; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 10px;
+  border: 1px solid var(--co-status-degraded);
+  background: color-mix(in srgb, var(--co-status-degraded) 10%, var(--co-status-card));
+}
+.co-status__icon {
+  display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px;
+  border-radius: 50%; font-weight: 700; background: var(--co-status-muted); color: var(--co-status-card);
+}
+.co-status__icon--alert { width: 20px; height: 20px; font-size: 0.8em; background: var(--co-status-degraded); }
+
+/* Services: name | state | uptime on desktop; name + state, uptime below on phones */
+.co-status__service {
+  display: grid; grid-template-columns: 1fr 1fr 16em; align-items: center; gap: 4px 16px; padding: 14px 20px;
+}
+.co-status__name { font-weight: 700; }
+.co-status__uptime { text-align: right; }
+
+/* Incidents */
+.co-status__incidents li { padding: 14px 20px; display: flex; flex-direction: column; gap: 4px; }
+.co-status__tag {
+  display: inline-block; margin-left: 6px; padding: 1px 10px; border-radius: 999px; font-size: 0.8em; font-weight: 700;
+  border: 1px solid var(--co-status-muted); color: var(--co-status-muted);
+  background: color-mix(in srgb, var(--co-status-muted) 12%, var(--co-status-card));
+}
+.co-status__tag--open {
+  border-color: var(--co-status-down); color: var(--co-status-down);
+  background: color-mix(in srgb, var(--co-status-down) 10%, var(--co-status-card));
+}
+.co-status__title { font-size: 1.1em; margin: 16px 0 0; }
+
+/* Error */
+.co-status__error { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 24px; text-align: center; }
+.co-status__retry {
+  margin-top: 8px; padding: 10px 20px; border-radius: 8px; font-weight: 700; text-decoration: none;
+  background: var(--co-status-primary); color: var(--co-status-on-primary);
+}
+
 @media (max-width: 600px) {
-  .co-status__table th:last-child,
-  .co-status__table td:last-child { white-space: nowrap; }
-  .co-status__table th,
-  .co-status__table td { padding: 6px 4px; font-size: 0.95em; }
+  .co-status__service { grid-template-columns: 1fr auto; padding: 12px 16px; }
+  .co-status__uptime { grid-column: 1 / -1; text-align: left; font-size: 0.9em; }
+  .co-status__summary { padding: 16px; }
+  .co-status__incidents li { padding: 12px 16px; }
 }

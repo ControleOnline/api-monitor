@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Controle Online Status
  * Description: Status/SLA page of the Controle Online services: shortcode [controleonline_status] and a /status page.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Requires PHP: 7.4
  * Text Domain: controleonline-status
  * Domain Path: /languages
@@ -11,9 +11,11 @@
 defined('ABSPATH') || exit;
 
 const CO_STATUS_TEMPLATE = 'controleonline-status-template.php';
-const CO_STATUS_VERSION = '1.1.0';
+const CO_STATUS_VERSION = '1.2.0';
 
 require_once __DIR__ . '/includes/document.php';
+require_once __DIR__ . '/includes/format.php';
+require_once __DIR__ . '/includes/parts.php';
 require_once __DIR__ . '/includes/render.php';
 require_once __DIR__ . '/includes/settings.php';
 

@@ -10,6 +10,8 @@
 
 ## Cores e textos
 
+- Layout segue o protótipo do Design/UX (api-monitor#75): cartão da situação geral, aviso de leitura
+  desatualizada no topo, erro com "Tentar novamente", lista vazia e marcador de forma além da cor.
 - Cores em `assets/controleonline-status.css`, como variáveis `--co-status-*` (claro e escuro por
   `prefers-color-scheme`), que seguem `--co-theme-*` do tema quando existem. O tema pode sobrescrever.
 - Textos em inglês com text domain `controleonline-status`; tradução pt_BR em `languages/`.
