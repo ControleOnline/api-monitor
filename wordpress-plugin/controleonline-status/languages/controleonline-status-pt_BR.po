@@ -1,6 +1,6 @@
 msgid ""
 msgstr ""
-"Project-Id-Version: Controle Online Status 1.1.0\n"
+"Project-Id-Version: Controle Online Status 1.2.0\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
@@ -8,81 +8,133 @@ msgstr ""
 "Plural-Forms: nplurals=2; plural=(n > 1);\n"
 "X-Domain: controleonline-status\n"
 
-#: controleonline-status.php:32
+#: controleonline-status.php:34
 msgid "Controle Online Status"
 msgstr "Controle Online Status"
 
-#: controleonline-status.php:48
+#: controleonline-status.php:50
 msgid "Service status"
 msgstr "Status dos serviços"
 
-#: includes/render.php:8
+#: includes/format.php:8
 msgid "Operational"
 msgstr "Operacional"
 
-#: includes/render.php:9
+#: includes/format.php:9
 msgid "Degraded performance"
 msgstr "Desempenho reduzido"
 
-#: includes/render.php:10
+#: includes/format.php:10
 msgid "Down"
 msgstr "Fora do ar"
 
-#: includes/render.php:11
+#: includes/format.php:11
 msgid "No information"
 msgstr "Sem informação"
 
-#: includes/render.php:18
-msgid "m/d/Y H:i"
-msgstr "d/m/Y H:i"
+#: includes/format.php:19
+msgid "All services are running normally"
+msgstr "Todos os serviços estão funcionando normalmente"
 
-#: includes/render.php:32
-msgid "Unable to check the status right now."
-msgstr "Não foi possível consultar a situação agora."
+#: includes/format.php:20
+msgid "Some services are unstable"
+msgstr "Alguns serviços estão com instabilidade"
 
-#: includes/render.php:38
-msgid "Service"
-msgstr "Serviço"
+#: includes/format.php:21
+msgid "Some services are down"
+msgstr "Há serviços fora do ar"
 
-#: includes/render.php:39
-msgid "Status"
-msgstr "Situação"
+#: includes/format.php:22
+msgid "No information about the services right now"
+msgstr "Sem informação sobre os serviços no momento"
 
-#: includes/render.php:40
-msgid "Uptime"
-msgstr "Disponibilidade"
+#: includes/format.php:34
+msgid "m/d/Y"
+msgstr "d/m/Y"
 
-#: includes/render.php:46
+#: includes/format.php:40
+msgid "H:i"
+msgstr "H:i"
+
+#: includes/format.php:56
+msgid "No measurement"
+msgstr "Sem medição"
+
+#: includes/format.php:61
 #, php-format
-msgid "%1$s%% (%2$d d)"
-msgstr "%1$s%% (%2$d d)"
+msgid "%1$s%% in the last %2$d days"
+msgstr "%1$s%% nos últimos %2$d dias"
 
-#: includes/render.php:53
-msgid "Recent incidents"
-msgstr "Ocorrências recentes"
+#: includes/parts.php:7
+msgid "We could not update right now."
+msgstr "Não conseguimos atualizar agora."
 
-#: includes/render.php:57
+#: includes/parts.php:10
 #, php-format
-msgid "Last reading: %s"
-msgstr "Última leitura: %s"
+msgid "You are seeing the last reading, from %1$s at %2$s."
+msgstr "Você está vendo a última leitura, de %1$s às %2$s."
 
-#: includes/render.php:61
-msgid "(outdated)"
-msgstr "(desatualizada)"
+#: includes/parts.php:24
+#, php-format
+msgid "%1$d of %2$d services with problems"
+msgstr "%1$d de %2$d serviços com problema"
 
-#: includes/render.php:70
+#: includes/parts.php:26
+#, php-format
+msgid "All %d services operational"
+msgstr "Todos os %d serviços operacionais"
+
+#: includes/parts.php:39
+msgid "No services available to check at the moment."
+msgstr "Nenhum serviço disponível para consulta no momento."
+
+#: includes/parts.php:61
+#, php-format
+msgid "Since %1$s at %2$s · %3$d min so far"
+msgstr "Desde %1$s às %2$s · %3$d min até agora"
+
+#: includes/parts.php:65
+#, php-format
+msgid "%1$s, from %2$s to %3$s · %4$d min"
+msgstr "%1$s, das %2$s às %3$s · %4$d min"
+
+#: includes/parts.php:69
+#, php-format
+msgid "From %1$s at %2$s to %3$s at %4$s · %5$d min"
+msgstr "De %1$s às %2$s a %3$s às %4$s · %5$d min"
+
+#: includes/parts.php:75
 msgid "No incidents recorded."
 msgstr "Nenhuma ocorrência registrada."
 
-#: includes/render.php:77
-#, php-format
-msgid "%1$s: %2$s until %3$s (%4$d min)"
-msgstr "%1$s: %2$s até %3$s (%4$d min)"
+#: includes/parts.php:84
+msgid "Ongoing"
+msgstr "Em andamento"
 
-#: includes/render.php:84
+#: includes/parts.php:84
+msgid "Resolved"
+msgstr "Resolvida"
+
+#: includes/render.php:8
+msgid "Unable to check the status right now."
+msgstr "Não foi possível consultar a situação agora."
+
+#: includes/render.php:9
+msgid "Please try again in a few minutes."
+msgstr "Tente novamente em alguns minutos."
+
+#: includes/render.php:10
+msgid "Try again"
+msgstr "Tentar novamente"
+
+#: includes/render.php:31
+msgid "Recent incidents"
+msgstr "Ocorrências recentes"
+
+#: includes/render.php:36
 #, php-format
-msgid "%1$s: since %2$s, ongoing (%3$d min)"
-msgstr "%1$s: desde %2$s, em andamento (%3$d min)"
+msgid "Updated on %1$s at %2$s"
+msgstr "Atualizado em %1$s às %2$s"
 
 #: includes/settings.php:16
 msgid "Status page source"
