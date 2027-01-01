@@ -1,17 +1,20 @@
 {
-  "version": "0.2.12",
+  "version": "0.2.13",
   "rc": 1,
-  "branch": "rc/0.2.12-rc.1",
-  "baseMaster": "5d6ca8291930aeb0789ae7dd2428d60adb9e02f0",
+  "branch": "rc/0.2.13-rc.1",
+  "baseMaster": "ab6aa917b0fc6f7df578286a50112dd774e9cc7e",
   "tasks": [
-    69
+    75
   ],
   "taskRepository": "ControleOnline/api-monitor",
   "taskCommits": {
-    "69": "4547162"
+    "75": "b4b0cae,3fd9115,a88c52f"
   },
   "frozen": true,
   "repositories": {
-    "ControleOnline/api-monitor": "5d6ca8291930aeb0789ae7dd2428d60adb9e02f0"
+    "ControleOnline/api-monitor": "ab6aa917b0fc6f7df578286a50112dd774e9cc7e"
+  },
+  "excludedCommits": {
+    "cbd2da8": "test-only adjustment for #59 (issue close on recovery), which is not in master"
   }
 }

@@ -8,6 +8,8 @@ API do C3PO, o monitor da Controle Online: fork do [api-community](https://githu
 
 - Checador (`GET /monitor/run`, cron de minuto em minuto), alertas por e-mail, Telegram e WhatsApp, e IA.
 - Serviços lidos do banco de cada cliente (modelo multi-tenancy), do SDK de healthcheck e de monitores cadastrados.
+- `/mcp` próprio com as ferramentas `monitor_*`.
+- `GET /monitor/status/page` (publico, cache de 60 s): só os serviços marcados como públicos; usado pelo plugin em `wordpress-plugin/`.
 - Código do api-community acompanhado pelo remote `upstream`.
 
 ## Instalacao
