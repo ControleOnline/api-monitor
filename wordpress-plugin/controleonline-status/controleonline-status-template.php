@@ -2,7 +2,7 @@
 defined('ABSPATH') || exit;
 
 get_header();
-echo '<main class="site-main" style="max-width:860px;margin:0 auto;padding:24px">';
+echo '<main class="site-main co-status-page">';
 while (have_posts()) {
     the_post();
     the_title('<h1>', '</h1>');
